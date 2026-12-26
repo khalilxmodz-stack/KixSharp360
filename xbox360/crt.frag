@@ -2,6 +2,7 @@
 
 layout(location = 0) in vec2 v_uv;
 layout(location = 0) out vec4 o_color;
+layout(set = 0, binding = 0) uniform sampler2D u_screen;
 
 float rounded_box(vec2 p, vec2 half_size, float radius)
 {
@@ -30,11 +31,17 @@ void main()
                            1.0 - smoothstep(0.0, 0.75, uv.y));
     vec3 screen_color = mix(vec3(0.008, 0.026, 0.033),
                             vec3(0.012, 0.070, 0.073), uv.y);
-    float scanline = 0.82 + 0.18 * step(1.0, mod(pixel.y, 3.0));
-    float phosphor = 0.96 + 0.04 * step(0.5, fract(pixel.x / 3.0));
+    vec2 screen_min = vec2(0.455 - 0.302, 0.505 - 0.295);
+    vec2 screen_uv = clamp((uv - screen_min) / vec2(0.604, 0.590),
+                           vec2(0.0), vec2(1.0));
+    vec3 emulated = texture(u_screen, vec2(screen_uv.x, 1.0 - screen_uv.y)).rgb;
+    float scanline = 0.78 + 0.22 * step(1.0, mod(pixel.y, 3.0));
+    float phosphor = 0.94 + 0.06 * step(0.5, fract(pixel.x / 3.0));
     float center_glow = 1.0 - smoothstep(0.0, 0.55,
         length((uv - vec2(0.455, 0.51)) * vec2(1.0, 1.65)));
     float horizontal_beam = 1.0 - smoothstep(0.0, 0.012, abs(uv.y - 0.51));
+    vec3 crt_signal = emulated * vec3(1.03, 1.02, 0.96) * scanline * phosphor;
+    screen_color = mix(screen_color, crt_signal, 0.96);
     screen_color += vec3(0.015, 0.055, 0.050) * center_glow;
     screen_color += vec3(0.025, 0.12, 0.10) * horizontal_beam;
 

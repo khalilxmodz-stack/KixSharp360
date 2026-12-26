@@ -50,8 +50,9 @@ KixSharp360-XEX artifact.
 
 The XEX now maps IPL, executes the 10 MHz MC68000 cycle budget, mounts raw
 floppy images and feeds YM2151/MSM6258 audio into the XSDK output queue. It is
-not yet a complete bootable X68000 emulator: the CRT still shows diagnostic
-status rather than the emulated framebuffer, FDC transfers are PIO only, and
+not yet a complete bootable X68000 emulator: it now renders the CPU-generated
+768x512 video framebuffer through a Xenos texture, but the CPU software
+renderer may need optimization on-console. FDC transfers are PIO only, and
 keyboard, SCSI, HD63450 DMA and full device timing remain incomplete. The desktop SDL2 frontend is
 a separate diagnostic harness.
 

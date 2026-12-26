@@ -18,6 +18,7 @@
 #include "xsdk/shader.h"
 #include "xsdk/splash.h"
 #include "xsdk/text.h"
+#include "xsdk/texture.h"
 
 namespace {
 constexpr uint32_t kBuffers = 2;
@@ -127,6 +128,8 @@ void feed_console_audio(kixsharp::Audio& audio, uint64_t& source_remainder)
 void draw_frame(
     const XsdkShader& vertex,
     const XsdkShader& pixel,
+    const XsdkTexture& screen_texture,
+    const XsdkSamplerState& screen_sampler,
     uint32_t vertex_address,
     uint32_t width,
     uint32_t height,
@@ -138,6 +141,7 @@ void draw_frame(
     xsdk_gpu_set_shaders(&vertex, &pixel);
     xsdk_built_shader_set_literals(&crt_vert);
     xsdk_built_shader_set_literals(&crt_frag);
+    xsdk_gpu_set_texture(CRT_FRAG_SAMPLER_0_0, &screen_texture, &screen_sampler);
     xsdk_gpu_set_vertices(0, vertex_address, kVertexBytes);
     xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, kVertexCount);
 
@@ -146,7 +150,8 @@ void draw_frame(
     xsdk_text_draw(238, 224, 2, ipl_loaded ? 0xFF8AF4E5 : 0xFFF2C17D,
                    ipl_loaded ? "IPL ROM MAPPED" : "IPL ROM NOT FOUND");
     xsdk_text_draw(238, 274, 1, 0xFF8ADBCB, "MC68000 RESET VECTOR CAPTURED");
-    xsdk_text_draw(238, 306, 1, 0xFF759BA7, "VIDEO AND AUDIO DEVICES IN DEVELOPMENT");
+    xsdk_text_draw(238, 306, 1, 0xFF759BA7, "LIVE X68000 FRAMEBUFFER / PCG LAYERS");
+    xsdk_text_draw(238, 340, 1, 0xFF759BA7, "YM2151 + MSM6258 AUDIO MIX");
     char cpu_line[48]{};
     std::snprintf(cpu_line, sizeof(cpu_line), "RESET PC %06X  SP %08X",
                   static_cast<unsigned>(reset_pc & kixsharp::Bus::kAddressMask),
@@ -197,6 +202,30 @@ int main()
         return 1;
     }
 
+    constexpr uint32_t kEmulatedWidth = 768;
+    constexpr uint32_t kEmulatedHeight = 512;
+    XsdkTexture screen_texture{};
+    status = xsdk_texture_create(&screen_texture, XSDK_FORMAT_A8R8G8B8,
+                                 kEmulatedWidth, kEmulatedHeight, 1, true);
+    if (!NT_SUCCESS(status)) {
+        log_status("xsdk_texture_create", status);
+        xsdk_gpu_free(vertices);
+        xsdk_shader_free(&pixel);
+        xsdk_shader_free(&vertex);
+        (void)xsdk_gpu_close();
+        return 1;
+    }
+
+    XsdkSampler screen_sampler{};
+    screen_sampler.mag_filter = XSDK_FILTER_POINT;
+    screen_sampler.min_filter = XSDK_FILTER_POINT;
+    screen_sampler.mip_filter = XSDK_FILTER_POINT;
+    screen_sampler.address_u = XSDK_ADDRESS_CLAMP;
+    screen_sampler.address_v = XSDK_ADDRESS_CLAMP;
+    screen_sampler.level_count = 1;
+    XsdkSamplerState screen_sampler_state{};
+    xsdk_texture_sampler_state(&screen_sampler_state, &screen_sampler);
+
     status = xsdk_text_open();
     if (!NT_SUCCESS(status)) {
         log_status("xsdk_text_open", status);
@@ -220,6 +249,8 @@ int main()
         return 1;
     }
 
+    // The video framebuffer is static to keep a 1.5 MiB pixel array off the small title stack.
+    static std::array<uint32_t, kEmulatedWidth * kEmulatedHeight> emulated_frame{};
     kixsharp::Bus bus;
     kixsharp::M68K cpu;
     kixsharp::X68000Video video;
@@ -294,7 +325,13 @@ int main()
         }
         ++presented_frames;
 
-        draw_frame(vertex, pixel, xsdk_gpu_address(vertices), width, height,
+        video.render(bus, emulated_frame.data(), kEmulatedWidth, kEmulatedHeight);
+        xsdk_texture_upload(&screen_texture, 0, emulated_frame.data(),
+                            kEmulatedWidth * static_cast<uint32_t>(sizeof(uint32_t)));
+        xsdk_gpu_invalidate(screen_texture.address, screen_texture.size_bytes);
+
+        draw_frame(vertex, pixel, screen_texture, screen_sampler_state,
+                   xsdk_gpu_address(vertices), width, height,
                    ipl_loaded, cpu.registers().pc, cpu.registers().a[7]);
         xsdk_gpu_resolve(address, width, height, kClearColor);
         xsdk_present_end();
@@ -307,6 +344,7 @@ int main()
             log_status("xsdk_audio_close", status);
     }
     xsdk_text_close();
+    xsdk_texture_free(&screen_texture);
     xsdk_gpu_free(vertices);
     xsdk_shader_free(&pixel);
     xsdk_shader_free(&vertex);
