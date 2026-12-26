@@ -1,35 +1,66 @@
-# Xbox 360 / RGH port
+# Xbox 360 / RGH target
 
-KixSharp360 is designed so the Motorola 68000 core and memory bus stay independent
-from the display backend. The desktop SDL2 preview is a development harness; it
-does not by itself produce an Xbox 360 XEX.
+The native console target is an unsigned retail-kernel .xex built with the
+open-source xenosworks/xsdk toolchain. It uses the Xbox 360 Xenos GPU directly
+for a single-pass CRT shader and the SDK GPU text renderer.
 
-## Target toolchain
+## Build prerequisites
 
-The intended RGH target is a retail-kernel XEX built with a compatible Xbox 360
-XDK/XSDK toolchain. Keep the proprietary Microsoft SDK files out of this
-repository and out of public GitHub Actions artifacts.
+Follow the upstream instructions:
+https://github.com/xenosworks/xsdk/blob/main/docs/GETTING_STARTED.md
 
-For the SDL-based frontend, evaluate the community SDL2x360 port:
-https://github.com/Wolf3s/SDL2x360
+On Debian/Ubuntu:
 
-That port is a work in progress. Verify controller, audio and renderer behavior
-on the actual RGH console before treating it as stable. Do not substitute NXDK:
-NXDK targets the original Xbox, not Xbox 360.
+~~~sh
+sudo apt update
+sudo apt install build-essential bison flex texinfo libgmp-dev libmpfr-dev \
+  libmpc-dev curl xz-utils patch python3 cmake ninja-build git
 
-## Performance rules
+git clone https://github.com/xenosworks/xsdk.git ~/xsdk
+cd ~/xsdk
+PREFIX=$HOME/xsdk-gcc WORK=$HOME/xsdk-gcc-work JOBS=$(nproc) tools/toolchain/build.sh
+make -j"$(nproc)"
 
-- Keep the 68000 core free of SDL calls and heap allocation in the instruction loop.
-- Render into a native X68000-sized framebuffer, then upload once per video frame.
-- Use the Xenos GPU for the CRT pass: scanlines, subtle phosphor tint and vignette
-  should be a single post-process pass, not per-pixel CPU work at 720p.
-- Keep the UI refresh separate from emulated machine timing.
-- Add profiling counters for CPU instructions, frame time, render time and audio
-  underruns before attempting cycle-accurate optimization.
+cmake -S /path/to/KixSharp360/xbox360 -B /path/to/KixSharp360/build-xbox360 \
+  -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=$HOME/xsdk/cmake/xsdk.cmake \
+  -DXSDK_TOOLCHAIN=$HOME/xsdk-gcc \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build /path/to/KixSharp360/build-xbox360 --parallel
+~~~
 
-## Current status
+The project also requires glslang for the CRT shader. The CI workflow builds
+the pinned glslang-xenon revision and installs it beside the XSDK toolchain.
+See the upstream getting-started guide, section 4.
 
-The first milestone contains the bus, reset-vector overlay, a partial MC68000
-interpreter, tests, and a modern CRT-styled SDL2 diagnostic frontend. The
-X68000 video chips, YM2151/MSM6258 audio, keyboard controller, floppy/SCSI
-controllers and complete 68000 instruction set are not implemented yet.
+The build creates KixSharp360.xex. GitHub Actions uploads this as the
+KixSharp360-XEX artifact.
+
+## Current console milestone
+
+- Native XEX startup and shutdown.
+- Xenos GPU fullscreen CRT shader: scanlines, phosphor tint, glow and vignette.
+- GPU-rendered text overlay and Back-button exit.
+- The MC68000 core and memory bus are linked into the XEX.
+- Presentation is synchronized through XSDK's vblank-aware present API.
+
+This is a visual/runtime shell, not yet a bootable X68000 emulator. It currently
+does not mount IPL media, execute the MC68000, render actual X68000 video, or
+emulate audio, keyboard, floppy or SCSI hardware. The desktop SDL2 frontend is
+a separate diagnostic harness.
+
+## RGH run check
+
+Copy KixSharp360.xex to the console with FTP and launch it from Aurora.
+Expected screen: a dark teal dashboard, framed CRT display, scanlines, X68000
+status labels and a right-side telemetry column. Press Back to return to Aurora.
+The title writes KixSharp360.log beside the XEX; attach that log when reporting
+a crash or display issue.
+
+## Performance policy
+
+xsdk_present_begin and xsdk_present_end pace presentation against vblank.
+The CRT treatment is one Xenos shader pass, not a CPU pixel loop. This supports
+a 60 Hz presentation target, but does not prove the emulator can execute every
+X68000 game at 60 FPS. Game speed will be measured only after CPU, CRTC/graphics,
+audio and storage emulation are active and profiled on RGH.
