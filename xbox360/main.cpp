@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include "KixSharp360_shaders.h"
@@ -84,7 +85,10 @@ void draw_frame(
     const XsdkShader& pixel,
     uint32_t vertex_address,
     uint32_t width,
-    uint32_t height)
+    uint32_t height,
+    bool ipl_loaded,
+    uint32_t reset_pc,
+    uint32_t initial_sp)
 {
     xsdk_gpu_set_target(width, height);
     xsdk_gpu_set_shaders(&vertex, &pixel);
@@ -95,9 +99,15 @@ void draw_frame(
 
     xsdk_text_draw(48, 30, 2, 0xFF8AF4E5, "KIXSHARP360");
     xsdk_text_draw(50, 76, 1, 0xFF79A9B3, "SHARP X68000 / XENOS EDITION");
-    xsdk_text_draw(238, 224, 2, 0xFFF2C17D, "IPL IMAGE PENDING");
-    xsdk_text_draw(238, 274, 1, 0xFF8ADBCB, "MC68000 CORE / 24-BIT BUS");
+    xsdk_text_draw(238, 224, 2, ipl_loaded ? 0xFF8AF4E5 : 0xFFF2C17D,
+                   ipl_loaded ? "IPL ROM MAPPED" : "IPL ROM NOT FOUND");
+    xsdk_text_draw(238, 274, 1, 0xFF8ADBCB, "MC68000 RESET VECTOR CAPTURED");
     xsdk_text_draw(238, 306, 1, 0xFF759BA7, "VIDEO AND AUDIO DEVICES IN DEVELOPMENT");
+    char cpu_line[48]{};
+    std::snprintf(cpu_line, sizeof(cpu_line), "RESET PC %06X  SP %08X",
+                  static_cast<unsigned>(reset_pc & kixsharp::Bus::kAddressMask),
+                  static_cast<unsigned>(initial_sp));
+    xsdk_text_draw(238, 340, 1, 0xFF789DA8, cpu_line);
     xsdk_text_draw(238, 368, 1, 0xFF789DA8, "CRT: SCANLINES / PHOSPHOR / VIGNETTE");
     xsdk_text_draw(238, 404, 1, 0xFF789DA8, "RENDER PATH: XENOS GPU");
     xsdk_text_draw(1010, 150, 1, 0xFF82B8C0, "MACHINE");
@@ -166,8 +176,20 @@ int main()
 
     kixsharp::Bus bus;
     kixsharp::M68K cpu;
-    (void)bus;
-    (void)cpu;
+    bool ipl_loaded = bus.load_ipl_file("game:/iplrom.dat");
+    if (!ipl_loaded)
+        ipl_loaded = bus.load_ipl_file("usb0:/iplrom.dat");
+    if (!ipl_loaded)
+        ipl_loaded = bus.load_ipl_file("usb:/iplrom.dat");
+
+    if (ipl_loaded) {
+        cpu.reset(bus);
+        xsdk_log_write("KixSharp360: IPL mapped; reset PC=%06X SP=%08X",
+                       static_cast<unsigned>(cpu.registers().pc),
+                       static_cast<unsigned>(cpu.registers().a[7]));
+    } else {
+        xsdk_log_write("KixSharp360: no IPL ROM at game:/iplrom.dat or usb0:/iplrom.dat");
+    }
 
     xsdk_log_write("KixSharp360: display %ux%u", width, height);
     xsdk_log_write("KixSharp360: CRT shader and text overlay ready");
@@ -185,7 +207,8 @@ int main()
             break;
         }
 
-        draw_frame(vertex, pixel, xsdk_gpu_address(vertices), width, height);
+        draw_frame(vertex, pixel, xsdk_gpu_address(vertices), width, height,
+                   ipl_loaded, cpu.registers().pc, cpu.registers().a[7]);
         xsdk_gpu_resolve(address, width, height, kClearColor);
         xsdk_present_end();
     }
