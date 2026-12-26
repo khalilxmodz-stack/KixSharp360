@@ -317,7 +317,7 @@ uint32_t M68K::step(Bus& bus) {
             if (subtract) set_sub_flags(old, amount, result, size);
             else set_add_flags(old, amount, result, size);
         }
-        return mode == 1 ? 8 : 8;
+        return 8;
     }
 
     if ((op & 0xF000u) == 0x1000u ||
