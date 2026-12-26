@@ -64,3 +64,12 @@ The CRT treatment is one Xenos shader pass, not a CPU pixel loop. This supports
 a 60 Hz presentation target, but does not prove the emulator can execute every
 X68000 game at 60 FPS. Game speed will be measured only after CPU, CRTC/graphics,
 audio and storage emulation are active and profiled on RGH.
+
+## IPL image
+
+Place a legally obtained IPL ROM image named `iplrom.dat` beside the XEX in
+its launch folder, or at the root of the first USB drive as `usb0:/iplrom.dat`. The
+XEX checks `game:/iplrom.dat` first, then `usb0:/iplrom.dat` and `usb:/iplrom.dat`. A successful load
+maps the ROM and logs/displays the MC68000 reset PC and initial stack pointer.
+The current milestone reads the reset vectors only; BIOS execution is not
+implemented yet.
