@@ -114,8 +114,15 @@ void emit_moveq(uint32_t* words, std::size_t& count, uint16_t opcode) {
 }
 
 JitBlock* compile_block(const Bus& bus, uint32_t pc) {
-    if (!init_pool() || g_block_count >= g_blocks.size())
+    if (!init_pool())
         return nullptr;
+    // Bound both metadata and executable code. Reclaim the whole cache at
+    // once rather than eventually disabling JIT after many self-modifying
+    // code pages have been translated.
+    if (g_block_count >= g_blocks.size() || g_pool_used + 1024u > g_pool_size) {
+        g_block_count = 0;
+        g_pool_used = 0;
+    }
 
     std::array<uint32_t, kMaxBlockWords> words{};
     std::size_t count = 0;

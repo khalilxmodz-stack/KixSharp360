@@ -219,6 +219,8 @@ void FloppyController::start_read_write(bool write) {
     const uint8_t sector = command_[4];
     const uint8_t size_code = command_[5];
     const uint8_t eot = std::max<uint8_t>(command_[6], sector);
+    transfer_result_ = {{static_cast<uint8_t>(drive | (head << 2)), 0, 0,
+                         static_cast<uint8_t>(cylinder), head, sector, size_code}};
     if (!drive_ready(drive) || size_code > 7u || sector == 0u) {
         finish_transfer(false, 0x04u, 0);
         return;
@@ -234,8 +236,6 @@ void FloppyController::start_read_write(bool write) {
 
     transfer_.assign(sector_bytes * sector_count, 0);
     transfer_position_ = 0;
-    transfer_result_ = {{static_cast<uint8_t>(drive | (head << 2)), 0, 0,
-                         static_cast<uint8_t>(cylinder), head, sector, size_code}};
 
     if (!write) {
         for (uint32_t i = 0; i < sector_count; ++i) {

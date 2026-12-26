@@ -48,9 +48,11 @@ KixSharp360-XEX artifact.
   opcodes execute through the Musashi interpreter.
 - Presentation is synchronized through XSDK's vblank-aware present API.
 
-This is a visual/runtime shell, not yet a bootable X68000 emulator. It currently
-does not mount IPL media, execute the MC68000, render actual X68000 video, or
-emulate audio, keyboard, floppy or SCSI hardware. The desktop SDL2 frontend is
+The XEX now maps IPL, executes the 10 MHz MC68000 cycle budget, mounts raw
+floppy images and feeds YM2151/MSM6258 audio into the XSDK output queue. It is
+not yet a complete bootable X68000 emulator: the CRT still shows diagnostic
+status rather than the emulated framebuffer, FDC transfers are PIO only, and
+keyboard, SCSI, HD63450 DMA and full device timing remain incomplete. The desktop SDL2 frontend is
 a separate diagnostic harness.
 
 ## Floppy images and audio

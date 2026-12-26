@@ -9,6 +9,8 @@
 #include "kixsharp/bus.hpp"
 #include "kixsharp/m68k.hpp"
 #include "kixsharp/video.hpp"
+#include "kixsharp/fdc.hpp"
+#include "xsdk/audio.h"
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
 #include "xsdk/log.h"
@@ -82,6 +84,44 @@ volatile uint32_t* create_vertices()
 
     xsdk_gpu_invalidate(xsdk_gpu_address(memory), kVertexBytes);
     return memory;
+}
+
+void feed_console_audio(kixsharp::Audio& audio, uint64_t& source_remainder)
+{
+    float* frame = nullptr;
+    if (!NT_SUCCESS(xsdk_audio_next_frame(2, &frame)) || frame == nullptr)
+        return;
+
+    constexpr uint32_t kOutputSamples = XSDK_AUDIO_FRAME_SAMPLES;
+    constexpr uint32_t kMaxSourceSamples = 340;
+    const uint64_t accumulated =
+        source_remainder + static_cast<uint64_t>(kOutputSamples) * audio.sample_rate();
+    const uint32_t source_samples = static_cast<uint32_t>(accumulated / XSDK_AUDIO_RATE_HZ);
+    source_remainder = accumulated % XSDK_AUDIO_RATE_HZ;
+    const uint32_t count = std::clamp<uint32_t>(source_samples, 1u, kMaxSourceSamples);
+
+    std::array<int16_t, kMaxSourceSamples * 2u> native{};
+    audio.render_stereo(native.data(), count);
+
+    for (uint32_t i = 0; i < kOutputSamples; ++i) {
+        const float source = static_cast<float>(i) *
+            static_cast<float>(count - 1u) / static_cast<float>(kOutputSamples - 1u);
+        const uint32_t index = static_cast<uint32_t>(source);
+        const float fraction = source - static_cast<float>(index);
+        const uint32_t next = (index + 1u < count) ? index + 1u : index;
+        const float left = (static_cast<float>(native[index * 2u]) * (1.0f - fraction) +
+                            static_cast<float>(native[next * 2u]) * fraction) / 32768.0f;
+        const float right = (static_cast<float>(native[index * 2u + 1u]) * (1.0f - fraction) +
+                             static_cast<float>(native[next * 2u + 1u]) * fraction) / 32768.0f;
+
+        frame[XSDK_AUDIO_FRONT_LEFT * kOutputSamples + i] = left;
+        frame[XSDK_AUDIO_FRONT_RIGHT * kOutputSamples + i] = right;
+        frame[XSDK_AUDIO_CENTER * kOutputSamples + i] = 0.0f;
+        frame[XSDK_AUDIO_LOW_FREQUENCY * kOutputSamples + i] = 0.0f;
+        frame[XSDK_AUDIO_BACK_LEFT * kOutputSamples + i] = 0.0f;
+        frame[XSDK_AUDIO_BACK_RIGHT * kOutputSamples + i] = 0.0f;
+    }
+    xsdk_audio_queue_frame();
 }
 
 void draw_frame(
@@ -184,14 +224,29 @@ int main()
     kixsharp::M68K cpu;
     kixsharp::X68000Video video;
     kixsharp::Audio audio;
-    if (!video.attach(bus) || !audio.attach(bus))
-        xsdk_log_write("KixSharp360: WARNING - one or more I/O devices failed to map");
-    bool ipl_loaded = bus.load_ipl_file("game:/iplrom.dat");
-    if (!ipl_loaded)
-        ipl_loaded = bus.load_ipl_file("usb0:/iplrom.dat");
-    if (!ipl_loaded)
-        ipl_loaded = bus.load_ipl_file("usb:/iplrom.dat");
+    kixsharp::FloppyController floppy;
 
+    const bool video_mapped = video.attach(bus);
+    const bool audio_mapped = audio.attach(bus);
+    const bool floppy_mapped = floppy.attach(bus);
+    if (!video_mapped || !audio_mapped || !floppy_mapped)
+        xsdk_log_write("KixSharp360: one or more device mappings failed");
+
+    bool floppy0_loaded = floppy.mount_floppy(0, "game:/fd0.img");
+    if (!floppy0_loaded) floppy0_loaded = floppy.mount_floppy(0, "usb0:/fd0.img");
+    if (!floppy0_loaded) floppy0_loaded = floppy.mount_floppy(0, "usb:/fd0.img");
+    bool floppy1_loaded = floppy.mount_floppy(1, "game:/fd1.img");
+    if (!floppy1_loaded) floppy1_loaded = floppy.mount_floppy(1, "usb0:/fd1.img");
+    if (!floppy1_loaded) floppy1_loaded = floppy.mount_floppy(1, "usb:/fd1.img");
+
+    const NTSTATUS audio_status = xsdk_audio_open(XSDK_AUDIO_FRAMES_AHEAD_DEFAULT);
+    const bool console_audio_open = NT_SUCCESS(audio_status);
+    if (!console_audio_open)
+        log_status("xsdk_audio_open", audio_status);
+
+    bool ipl_loaded = bus.load_ipl_file("game:/iplrom.dat");
+    if (!ipl_loaded) ipl_loaded = bus.load_ipl_file("usb0:/iplrom.dat");
+    if (!ipl_loaded) ipl_loaded = bus.load_ipl_file("usb:/iplrom.dat");
     if (ipl_loaded) {
         cpu.reset(bus);
         xsdk_log_write("KixSharp360: IPL mapped; reset PC=%06X SP=%08X",
@@ -200,6 +255,8 @@ int main()
     } else {
         xsdk_log_write("KixSharp360: no IPL ROM at game:/iplrom.dat or usb0:/iplrom.dat");
     }
+    xsdk_log_write("KixSharp360: floppy images drive0=%u drive1=%u",
+                   floppy0_loaded ? 1u : 0u, floppy1_loaded ? 1u : 0u);
 
     xsdk_log_write("KixSharp360: display %ux%u", width, height);
     xsdk_log_write("KixSharp360: CRT shader, CRTC and YM2151/ADPCM devices linked");
@@ -217,6 +274,26 @@ int main()
             break;
         }
 
+        static uint32_t guest_cycle_remainder = 0;
+        static uint64_t audio_source_remainder = 0;
+        static uint32_t presented_frames = 0;
+        if (ipl_loaded && !cpu.halted()) {
+            // A 10 MHz guest clock, independent of the UI's 60 Hz presentation.
+            guest_cycle_remainder += 10000000u;
+            const uint32_t budget = guest_cycle_remainder / 60u;
+            guest_cycle_remainder %= 60u;
+            (void)cpu.run_cycles(bus, budget);
+            const uint8_t irq = floppy.interrupt_pending() ? 1u : (audio.fm_irq() ? 2u : 0u);
+            cpu.set_irq_level(irq);
+        }
+        if (console_audio_open) {
+            // 25 blocks over 8 presentations averages 48 kHz at 60 Hz.
+            const uint32_t blocks = (presented_frames % 8u == 7u) ? 4u : 3u;
+            for (uint32_t block = 0; block < blocks; ++block)
+                feed_console_audio(audio, audio_source_remainder);
+        }
+        ++presented_frames;
+
         draw_frame(vertex, pixel, xsdk_gpu_address(vertices), width, height,
                    ipl_loaded, cpu.registers().pc, cpu.registers().a[7]);
         xsdk_gpu_resolve(address, width, height, kClearColor);
@@ -224,6 +301,11 @@ int main()
     }
 
     xsdk_present_close();
+    if (console_audio_open) {
+        status = xsdk_audio_close();
+        if (!NT_SUCCESS(status))
+            log_status("xsdk_audio_close", status);
+    }
     xsdk_text_close();
     xsdk_gpu_free(vertices);
     xsdk_shader_free(&pixel);

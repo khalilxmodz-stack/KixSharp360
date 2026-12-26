@@ -53,6 +53,7 @@ int main() {
     audio.set_adpcm_clock_4mhz(false);
 
     const std::array<uint8_t, 4> adpcm{{0x17, 0x28, 0x39, 0x4A}};
+    audio.write_adpcm(0, 0x02u); // Start the MSM6258 before supplying test samples.
     audio.push_adpcm_bytes(adpcm.data(), adpcm.size());
     assert(audio.adpcm_fifo_size() == adpcm.size());
 
