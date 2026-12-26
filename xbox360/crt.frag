@@ -40,7 +40,7 @@ void main()
     float center_glow = 1.0 - smoothstep(0.0, 0.55,
         length((uv - vec2(0.455, 0.51)) * vec2(1.0, 1.65)));
     float horizontal_beam = 1.0 - smoothstep(0.0, 0.012, abs(uv.y - 0.51));
-    vec3 crt_signal = emulated * vec3(1.03, 1.02, 0.96) * scanline * phosphor;
+    vec3 crt_signal = emulated * vec3(1.03, 1.02, 0.96);
     screen_color = mix(screen_color, crt_signal, 0.96);
     screen_color += vec3(0.015, 0.055, 0.050) * center_glow;
     screen_color += vec3(0.025, 0.12, 0.10) * horizontal_beam;
