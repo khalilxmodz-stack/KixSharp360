@@ -93,3 +93,11 @@ hardware and software permit it. The CRT post-process is designed as one GPU
 pass, and frame presentation is vblank-paced. A 60 FPS game-emulation claim
 will only be made after the complete CPU and device model is validated on the
 actual Xbox 360 with real X68000 software.
+
+## IPL loading on Xbox 360
+
+The XEX checks for a legally obtained IPL image named `iplrom.dat` in its launch
+folder (`game:/iplrom.dat`), then on the first USB drive
+(`usb0:/iplrom.dat` or `usb:/iplrom.dat`). When found, the image is mapped and
+the MC68000 reset PC and initial stack pointer are shown in the UI and log.
+The current XEX captures the reset state only; it does not yet execute the BIOS.
