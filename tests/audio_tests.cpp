@@ -42,7 +42,10 @@ int main() {
     audio.write_ym2151(1, 0xC7);
     audio.write_ym2151(0, 0x08);
     audio.write_ym2151(1, 0x78);
-    assert((audio.read_ym2151(1) & 0x80u) == 0);
+    assert((audio.read_ym2151(1) & 0x80u) != 0); // BUSY is set immediately after the write.
+    std::array<int16_t, 16> busy_samples{};
+    audio.render_stereo(busy_samples.data(), busy_samples.size() / 2u);
+    assert((audio.read_ym2151(1) & 0x80u) == 0); // The busy flag clears as chip clocks advance.
 
     // PPI sample-rate and pan controls follow the X68000 wiring.
     audio.set_adpcm_rate(0);
