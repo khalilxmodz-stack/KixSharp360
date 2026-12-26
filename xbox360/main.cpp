@@ -114,8 +114,10 @@ void draw_frame(
     xsdk_text_draw(1010, 184, 2, 0xFF8AF4E5, "X68000");
     xsdk_text_draw(1010, 222, 1, 0xFF789DA8, "MOTOROLA 68000");
     xsdk_text_draw(1010, 320, 1, 0xFF82B8C0, "EMULATION");
-    xsdk_text_draw(1010, 354, 2, 0xFFF2C17D, "BOOT WAIT");
-    xsdk_text_draw(1010, 392, 1, 0xFF789DA8, "IPL NOT MOUNTED");
+    xsdk_text_draw(1010, 354, 2, ipl_loaded ? 0xFF8AF4E5 : 0xFFF2C17D,
+                   ipl_loaded ? "IPL READY" : "BOOT WAIT");
+    xsdk_text_draw(1010, 392, 1, 0xFF789DA8,
+                   ipl_loaded ? "RESET VECTOR READ" : "IPL NOT MOUNTED");
     xsdk_text_draw(1010, 464, 1, 0xFF82B8C0, "SYSTEM");
     xsdk_text_draw(1010, 500, 1, 0xFF8AF4E5, "CORE LINKED");
     xsdk_text_draw(1010, 528, 1, 0xFF8AF4E5, "GPU CRT ACTIVE");
