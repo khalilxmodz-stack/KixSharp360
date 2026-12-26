@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -19,6 +20,12 @@ public:
     static constexpr uint32_t kSramBytes = 0x00004000;
     static constexpr uint32_t kIplAddress = 0x00FE0000;
     static constexpr uint32_t kIplMaxBytes = 0x00020000;
+    static constexpr std::size_t kMaxDevices = 12;
+
+    using DeviceRead8 = uint8_t (*)(void*, uint32_t);
+    using DeviceRead16 = uint16_t (*)(void*, uint32_t);
+    using DeviceWrite8 = void (*)(void*, uint32_t, uint8_t);
+    using DeviceWrite16 = void (*)(void*, uint32_t, uint16_t);
 
     explicit Bus(uint32_t ram_bytes = kDefaultRamBytes);
 
@@ -30,6 +37,11 @@ public:
     void write16(uint32_t address, uint16_t value);
     void write32(uint32_t address, uint32_t value);
 
+    bool map_device(uint32_t start, uint32_t end, void* context,
+                    DeviceRead8 read8, DeviceRead16 read16,
+                    DeviceWrite8 write8, DeviceWrite16 write16) noexcept;
+    void clear_devices() noexcept { device_count_ = 0; }
+
     bool load_ipl(const std::vector<uint8_t>& image);
     bool load_ipl_file(const std::string& path);
     bool ipl_loaded() const noexcept { return ipl_loaded_; }
@@ -37,12 +49,26 @@ public:
     uint32_t ram_bytes() const noexcept { return ram_bytes_; }
 
 private:
+    struct DeviceRegion {
+        uint32_t start = 0;
+        uint32_t end = 0;
+        void* context = nullptr;
+        DeviceRead8 read8 = nullptr;
+        DeviceRead16 read16 = nullptr;
+        DeviceWrite8 write8 = nullptr;
+        DeviceWrite16 write16 = nullptr;
+    };
+
+    const DeviceRegion* find_device(uint32_t address, uint32_t bytes) const noexcept;
+    DeviceRegion* find_device(uint32_t address, uint32_t bytes) noexcept;
     bool is_writable(uint32_t address) const noexcept;
 
     std::vector<uint8_t> memory_;
     uint32_t ram_bytes_;
     bool ipl_loaded_ = false;
     bool boot_overlay_ = false;
+    std::array<DeviceRegion, kMaxDevices> devices_{};
+    std::size_t device_count_ = 0;
 };
 
 } // namespace kixsharp

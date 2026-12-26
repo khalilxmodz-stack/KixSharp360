@@ -24,6 +24,44 @@ Audio::Audio()
     set_adpcm_rate(2);
 }
 
+bool Audio::attach(Bus& bus) {
+    return bus.map_device(kYm2151Base, 0x00E91FFF, this,
+                          ym_bus_read8, ym_bus_read16, ym_bus_write8, ym_bus_write16) &&
+           bus.map_device(kAdpcmBase, 0x00E93FFF, this,
+                          adpcm_bus_read8, adpcm_bus_read16, adpcm_bus_write8, adpcm_bus_write16);
+}
+
+uint8_t Audio::ym_bus_read8(void* context, uint32_t offset) {
+    auto& self = *static_cast<Audio*>(context);
+    return (offset & 1u) ? self.read_ym2151((offset >> 1) & 1u) : 0xFFu;
+}
+uint16_t Audio::ym_bus_read16(void* context, uint32_t offset) {
+    auto& self = *static_cast<Audio*>(context);
+    return static_cast<uint16_t>(0xFF00u | self.read_ym2151((offset >> 1) & 1u));
+}
+void Audio::ym_bus_write8(void* context, uint32_t offset, uint8_t value) {
+    if (offset & 1u)
+        static_cast<Audio*>(context)->write_ym2151((offset >> 1) & 1u, value);
+}
+void Audio::ym_bus_write16(void* context, uint32_t offset, uint16_t value) {
+    static_cast<Audio*>(context)->write_ym2151((offset >> 1) & 1u, static_cast<uint8_t>(value));
+}
+uint8_t Audio::adpcm_bus_read8(void* context, uint32_t offset) {
+    auto& self = *static_cast<Audio*>(context);
+    return (offset & 1u) ? self.read_adpcm((offset >> 1) & 1u) : 0xFFu;
+}
+uint16_t Audio::adpcm_bus_read16(void* context, uint32_t offset) {
+    auto& self = *static_cast<Audio*>(context);
+    return static_cast<uint16_t>(0xFF00u | self.read_adpcm((offset >> 1) & 1u));
+}
+void Audio::adpcm_bus_write8(void* context, uint32_t offset, uint8_t value) {
+    if (offset & 1u)
+        static_cast<Audio*>(context)->write_adpcm((offset >> 1) & 1u, value);
+}
+void Audio::adpcm_bus_write16(void* context, uint32_t offset, uint16_t value) {
+    static_cast<Audio*>(context)->write_adpcm((offset >> 1) & 1u, static_cast<uint8_t>(value));
+}
+
 uint8_t Audio::read_ym2151(uint32_t offset) {
     return ym2151_.read(offset & 1u);
 }

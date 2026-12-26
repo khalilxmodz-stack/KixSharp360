@@ -72,6 +72,7 @@ add_library(kixsharp_core
     src/bus.cpp
     src/m68k.cpp
     src/audio.cpp
+    src/video.cpp
 )
 target_include_directories(kixsharp_core PUBLIC include)
 target_link_libraries(kixsharp_core PUBLIC kixsharp_musashi kixsharp_ymfm)
@@ -98,4 +99,8 @@ if(KIXSHARP_BUILD_TESTS)
     add_executable(kixsharp_audio_tests tests/audio_tests.cpp)
     target_link_libraries(kixsharp_audio_tests PRIVATE kixsharp_core)
     add_test(NAME kixsharp_audio_tests COMMAND kixsharp_audio_tests)
+
+    add_executable(kixsharp_video_tests tests/video_tests.cpp)
+    target_link_libraries(kixsharp_video_tests PRIVATE kixsharp_core)
+    add_test(NAME kixsharp_video_tests COMMAND kixsharp_video_tests)
 endif()

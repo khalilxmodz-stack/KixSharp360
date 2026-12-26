@@ -3,6 +3,7 @@
 #endif
 
 #include "kixsharp/audio.hpp"
+#include "kixsharp/bus.hpp"
 
 #include <array>
 #include <cassert>
@@ -14,6 +15,14 @@ using kixsharp::Audio;
 int main() {
     Audio audio;
     assert(audio.sample_rate() > 0);
+
+    Bus bus;
+    Audio mapped_audio;
+    assert(mapped_audio.attach(bus));
+    bus.write16(Audio::kYm2151Base, 0x0020u);
+    bus.write16(Audio::kYm2151Base + 2, 0x00C7u);
+    bus.write16(Audio::kYm2151Base, 0x0008u);
+    bus.write16(Audio::kYm2151Base + 2, 0x0078u);
 
     // YM2151 address/data ports accept register writes and expose the status port.
     audio.write_ym2151(0, 0x20);

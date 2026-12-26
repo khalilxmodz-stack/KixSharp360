@@ -24,6 +24,7 @@ public:
     static constexpr uint32_t kMasterFmClock = 4000000;
 
     Audio();
+    bool attach(Bus& bus);
 
     uint8_t read_ym2151(uint32_t offset);
     void write_ym2151(uint32_t offset, uint8_t value);
@@ -48,6 +49,15 @@ protected:
     bool ymfm_is_busy() override;
     void ymfm_update_irq(bool asserted) override;
     void ymfm_external_write(ymfm::access_class type, uint32_t address, uint8_t data) override;
+
+    static uint8_t ym_bus_read8(void*, uint32_t);
+    static uint16_t ym_bus_read16(void*, uint32_t);
+    static void ym_bus_write8(void*, uint32_t, uint8_t);
+    static void ym_bus_write16(void*, uint32_t, uint16_t);
+    static uint8_t adpcm_bus_read8(void*, uint32_t);
+    static uint16_t adpcm_bus_read16(void*, uint32_t);
+    static void adpcm_bus_write8(void*, uint32_t, uint8_t);
+    static void adpcm_bus_write16(void*, uint32_t, uint16_t);
 
 private:
     void advance_fm_clocks(uint32_t clocks);

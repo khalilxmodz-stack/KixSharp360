@@ -3,8 +3,10 @@
 #include <cstring>
 
 #include "KixSharp360_shaders.h"
+#include "kixsharp/audio.hpp"
 #include "kixsharp/bus.hpp"
 #include "kixsharp/m68k.hpp"
+#include "kixsharp/video.hpp"
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
 #include "xsdk/log.h"
@@ -178,6 +180,10 @@ int main()
 
     kixsharp::Bus bus;
     kixsharp::M68K cpu;
+    kixsharp::X68000Video video;
+    kixsharp::Audio audio;
+    if (!video.attach(bus) || !audio.attach(bus))
+        xsdk_log_write("KixSharp360: WARNING - one or more I/O devices failed to map");
     bool ipl_loaded = bus.load_ipl_file("game:/iplrom.dat");
     if (!ipl_loaded)
         ipl_loaded = bus.load_ipl_file("usb0:/iplrom.dat");
@@ -194,7 +200,7 @@ int main()
     }
 
     xsdk_log_write("KixSharp360: display %ux%u", width, height);
-    xsdk_log_write("KixSharp360: CRT shader and text overlay ready");
+    xsdk_log_write("KixSharp360: CRT shader, CRTC and YM2151/ADPCM devices linked");
 
     for (;;) {
         INPUT_STATE input{};

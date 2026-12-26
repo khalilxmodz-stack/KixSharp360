@@ -1,5 +1,7 @@
+#include "kixsharp/audio.hpp"
 #include "kixsharp/bus.hpp"
 #include "kixsharp/m68k.hpp"
+#include "kixsharp/video.hpp"
 
 #include <SDL.h>
 
@@ -10,6 +12,7 @@
 #include <cstdio>
 #include <iostream>
 #include <string>
+#include <vector>
 
 namespace {
 constexpr int kWidth = 1280;
@@ -99,8 +102,8 @@ void text(SDL_Renderer* renderer, int x, int y, const std::string& value,
     }
 }
 
-void draw_crt(SDL_Renderer* renderer, uint32_t ticks, bool ipl_loaded,
-              bool cpu_halted, uint32_t pc) {
+void draw_crt(SDL_Renderer* renderer, SDL_Texture* video_texture,
+              uint32_t ticks, bool ipl_loaded, bool cpu_halted, uint32_t pc) {
     // Modern bezel with a restrained cyan edge light.
     rect(renderer, 153, 119, 804, 500, 6, 12, 23);
     rect(renderer, 158, 124, 794, 490, 14, 23, 39);
@@ -110,15 +113,18 @@ void draw_crt(SDL_Renderer* renderer, uint32_t ticks, bool ipl_loaded,
 
     // The display is a diagnostic canvas until the X68000 video devices are implemented.
     rect(renderer, 205, 171, 700, 390, 3, 12, 17);
-    for (int y = 180; y < 555; y += 24) {
-        rect(renderer, 205, y, 700, 1, 12, 54, 61, 95);
-    }
-    for (int x = 220; x < 900; x += 35) {
-        rect(renderer, x, 171, 1, 390, 8, 34, 42, 75);
+    if (video_texture != nullptr) {
+        SDL_Rect display{205, 171, 700, 390};
+        SDL_RenderCopy(renderer, video_texture, nullptr, &display);
+    } else {
+        for (int y = 180; y < 555; y += 24)
+            rect(renderer, 205, y, 700, 1, 12, 54, 61, 95);
+        for (int x = 220; x < 900; x += 35)
+            rect(renderer, x, 171, 1, 390, 8, 34, 42, 75);
     }
     const int sweep_y = 190 + static_cast<int>((ticks / 12) % 340);
     rect(renderer, 205, sweep_y, 700, 2, 22, 170, 173, 65);
-    rect(renderer, 205, 171, 700, 390, 0, 0, 0, 24);
+    rect(renderer, 205, 171, 700, 390, 0, 0, 0, 18);
 
     text(renderer, 244, 220, "KIXSHARP360", 3, 120, 239, 231);
     text(renderer, 246, 260, "SHARP X68000 CORE", 2, 91, 182, 190);
@@ -145,8 +151,9 @@ void draw_crt(SDL_Renderer* renderer, uint32_t ticks, bool ipl_loaded,
     text(renderer, 190, 592, "ANALOG DISPLAY / SCANLINE FILTER", 1, 97, 156, 167);
 }
 
-void render_ui(SDL_Renderer* renderer, uint32_t ticks, bool ipl_loaded,
-               bool cpu_halted, uint32_t pc, unsigned fps) {
+void render_ui(SDL_Renderer* renderer, SDL_Texture* video_texture,
+               uint32_t ticks, bool ipl_loaded, bool cpu_halted,
+               uint32_t pc, unsigned fps) {
     color(renderer, 4, 8, 17);
     SDL_RenderClear(renderer);
     rect(renderer, 0, 0, kWidth, 80, 8, 15, 28);
@@ -169,7 +176,7 @@ void render_ui(SDL_Renderer* renderer, uint32_t ticks, bool ipl_loaded,
     text(renderer, 57, 470, "CRT", 1, 135, 174, 184);
     text(renderer, 57, 495, "ON", 1, 136, 220, 208);
 
-    draw_crt(renderer, ticks, ipl_loaded, cpu_halted, pc);
+    draw_crt(renderer, video_texture, ticks, ipl_loaded, cpu_halted, pc);
 
     // Right-side modern system cards.
     rect(renderer, 982, 125, 258, 146, 10, 20, 35);
@@ -201,7 +208,14 @@ void render_ui(SDL_Renderer* renderer, uint32_t ticks, bool ipl_loaded,
          1, 116, 163, 174);
     text(renderer, 1102, 664, "V0.1.0", 1, 111, 215, 194);
 }
-} // namespace
+}
+
+void sdl_audio_callback(void* userdata, Uint8* stream, int length) {
+    auto* audio = static_cast<kixsharp::Audio*>(userdata);
+    if (audio == nullptr || length <= 0) return;
+    const std::size_t frames = static_cast<std::size_t>(length) / (sizeof(int16_t) * 2u);
+    audio->render_stereo(reinterpret_cast<int16_t*>(stream), frames);
+}
 
 int main(int argc, char** argv) {
     std::string ipl_path;
@@ -237,8 +251,32 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    SDL_Texture* video_texture = SDL_CreateTexture(
+        renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 768, 512);
+    if (!video_texture) {
+        std::cerr << "SDL_CreateTexture failed: " << SDL_GetError() << "\\n";
+    }
+
     kixsharp::Bus bus;
     kixsharp::M68K cpu;
+    kixsharp::X68000Video video;
+    kixsharp::Audio audio;
+    const bool video_mapped = video.attach(bus);
+    const bool audio_mapped = audio.attach(bus);
+    if (!video_mapped || !audio_mapped)
+        std::cerr << "Warning: one or more X68000 devices could not map into the bus\\n";
+
+    SDL_AudioSpec wanted{};
+    wanted.freq = static_cast<int>(audio.sample_rate());
+    wanted.format = AUDIO_S16SYS;
+    wanted.channels = 2;
+    wanted.samples = 1024;
+    wanted.callback = sdl_audio_callback;
+    wanted.userdata = &audio;
+    SDL_AudioDeviceID audio_device = SDL_OpenAudioDevice(nullptr, 0, &wanted, nullptr, 0);
+    if (audio_device != 0) SDL_PauseAudioDevice(audio_device, 0);
+
+    std::vector<uint32_t> video_pixels(768u * 512u, 0xFF000000u);
     bool ipl_loaded = false;
     if (!ipl_path.empty()) {
         ipl_loaded = bus.load_ipl_file(ipl_path);
@@ -271,10 +309,16 @@ int main(int argc, char** argv) {
         (void)elapsed;
 
         if (ipl_loaded && !cpu.halted()) {
-            cpu.run_cycles(bus, 10000000u / 60u);
+            // X68000 base video refresh is close to 55.86 Hz; use native-rate
+            // CPU budgeting rather than forcing machine time to the UI's 60 Hz.
+            cpu.run_cycles(bus, 179000u);
         }
 
-        render_ui(renderer, now, ipl_loaded, cpu.halted(),
+        video.render(bus, video_pixels.data(), 768, 512);
+        if (video_texture != nullptr)
+            SDL_UpdateTexture(video_texture, nullptr, video_pixels.data(), 768 * static_cast<int>(sizeof(uint32_t)));
+
+        render_ui(renderer, video_texture, now, ipl_loaded, cpu.halted(),
                   cpu.registers().pc, fps);
         SDL_RenderPresent(renderer);
 
@@ -286,6 +330,8 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (audio_device != 0) SDL_CloseAudioDevice(audio_device);
+    if (video_texture != nullptr) SDL_DestroyTexture(video_texture);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();

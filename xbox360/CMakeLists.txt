@@ -10,6 +10,7 @@ add_executable(KixSharp360
     ../src/bus.cpp
     ../src/m68k.cpp
     ../src/audio.cpp
+    ../src/video.cpp
     ../third_party/ymfm/ymfm_opm.cpp
 )
 target_include_directories(KixSharp360 PRIVATE ../include ../third_party/ymfm)
