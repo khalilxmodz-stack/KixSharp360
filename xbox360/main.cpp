@@ -294,6 +294,7 @@ int main()
     xsdk_log_write("KixSharp360: display %ux%u", width, height);
     xsdk_log_write("KixSharp360: CRT shader, CRTC and YM2151/ADPCM devices linked");
 
+    uint32_t screen_texture_fence = 0;
     for (;;) {
         INPUT_STATE input{};
         if (XamInputGetState(0, 0, &input) == ERROR_SUCCESS &&
@@ -327,6 +328,15 @@ int main()
         }
         ++presented_frames;
 
+        // Do not overwrite the streaming texture while the previous frame's draw still samples it.
+        if (screen_texture_fence != 0) {
+            status = xsdk_gpu_wait(screen_texture_fence, 1000);
+            if (!NT_SUCCESS(status)) {
+                log_status("xsdk_gpu_wait before video upload", status);
+                break;
+            }
+        }
+
         video.render(bus, emulated_frame.data(), kEmulatedWidth, kEmulatedHeight);
         xsdk_texture_upload(&screen_texture, 0, emulated_frame.data(),
                             kEmulatedWidth * static_cast<uint32_t>(sizeof(uint32_t)));
@@ -336,6 +346,7 @@ int main()
                    xsdk_gpu_address(vertices), width, height,
                    ipl_loaded, cpu.registers().pc, cpu.registers().a[7]);
         xsdk_gpu_resolve(address, width, height, kClearColor);
+        screen_texture_fence = xsdk_gpu_fence();
         xsdk_present_end();
     }
 
