@@ -22,3 +22,62 @@ jobs:
         run: cmake --build build --parallel 2
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  xbox360-xex:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout KixSharp360
+        uses: actions/checkout@v4
+      - name: Checkout XSDK
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/xsdk
+          ref: 6fc921789543ca47eb869419dfef9fac35912999
+          path: xsdk
+          submodules: recursive
+      - name: Checkout glslang-xenon
+        uses: actions/checkout@v4
+        with:
+          repository: xenosworks/glslang-xenon
+          ref: d2f00185cf5feaa449f6e15c1894fb232b2b6bcd
+          path: glslang-xenon
+      - name: Install XSDK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev curl xz-utils patch python3 cmake ninja-build git
+      - name: Restore PowerPC toolchain cache
+        id: xsdk-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/xsdk-gcc
+          key: xsdk-6fc921789543ca47eb869419dfef9fac35912999-${{ runner.os }}-gcc15
+      - name: Build PowerPC toolchain
+        if: steps.xsdk-cache.outputs.cache-hit != 'true'
+        working-directory: xsdk
+        run: |
+          PREFIX=$HOME/xsdk-gcc WORK=$HOME/xsdk-gcc-work JOBS=$(nproc) tools/toolchain/build.sh
+          rm -rf "$HOME/xsdk-gcc-work"
+      - name: Build XSDK runtime and shader compiler
+        run: make -C xsdk -j"$(nproc)"
+      - name: Build glslang for Xenos shaders
+        working-directory: glslang-xenon
+        run: |
+          python3 update_glslang_sources.py
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_OPT=ON -DSPIRV_SKIP_EXECUTABLES=ON -DGLSLANG_TESTS=OFF
+          cmake --build build --parallel 2
+          install -m 0755 build/StandAlone/glslang "$HOME/xsdk-gcc/bin/glslang"
+      - name: Configure Xbox 360 XEX
+        run: |
+          cmake -S xbox360 -B build-xbox360 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/xsdk/cmake/xsdk.cmake" \
+            -DXSDK_TOOLCHAIN="$HOME/xsdk-gcc" \
+            -DCMAKE_BUILD_TYPE=Release
+      - name: Build Xbox 360 XEX
+        run: cmake --build build-xbox360 --parallel 2
+      - name: Upload XEX
+        uses: actions/upload-artifact@v4
+        with:
+          name: KixSharp360-XEX
+          path: build-xbox360/KixSharp360.xex
+          if-no-files-found: error
