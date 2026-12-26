@@ -10,22 +10,26 @@ Bus::Bus(uint32_t ram_bytes)
     : memory_(kAddressSpace, 0xFF),
       ram_bytes_(std::min(ram_bytes, 0x00C00000u)) {
     std::fill(memory_.begin(), memory_.begin() + ram_bytes_, 0x00);
-    std::fill(memory_.begin() + 0x00C00000, memory_.begin() + 0x00E80000, 0x00);
-    std::fill(memory_.begin() + 0x00FF0000, memory_.begin() + 0x00FF8000, 0x00);
+    std::fill(memory_.begin() + kGraphicsVramStart, memory_.begin() + 0x00E80000, 0x00);
+    std::fill(memory_.begin() + kSpriteVramStart,
+              memory_.begin() + kSpriteVramStart + 0x8000, 0x00);
+    std::fill(memory_.begin() + kSramStart,
+              memory_.begin() + kSramStart + kSramBytes, 0x00);
 }
 
 uint8_t Bus::read8(uint32_t address) const {
     address &= kAddressMask;
 
-    // The X68000 briefly exposes the IPL vector area at address zero on reset.
-    if (boot_overlay_ && address < 0x10000u) {
+    // The last 64 KiB of IPL ROM is mirrored at address zero during reset.
+    if (boot_overlay_ && address < 0x10000u)
         return memory_[0x00FF0000u + address];
-    }
 
-    // I/O registers are deliberately open-bus until their devices are implemented.
-    if (address >= 0x00E80000u && address <= 0x00EBFFFFu) {
+    // Hardware registers are open-bus until their individual devices are implemented.
+    if ((address >= 0x00E80000u && address <= 0x00E9FFFFu) ||
+        (address >= 0x00EA0000u && address <= 0x00EB7FFFu) ||
+        (address >= 0x00EC0000u && address <= 0x00ECFFFFu))
         return 0xFF;
-    }
+
     return memory_[address];
 }
 
@@ -43,8 +47,9 @@ uint32_t Bus::read32(uint32_t address) const {
 bool Bus::is_writable(uint32_t address) const noexcept {
     address &= kAddressMask;
     if (address < ram_bytes_) return true;
-    if (address >= 0x00C00000u && address <= 0x00E7FFFFu) return true; // GVRAM + TVRAM
-    if (address >= 0x00FF0000u && address <= 0x00FF7FFFu) return true; // SRAM
+    if (address >= kGraphicsVramStart && address <= 0x00E7FFFFu) return true;
+    if (address >= kSpriteVramStart && address <= 0x00EBFFFFu) return true;
+    if (address >= kSramStart && address < kSramStart + kSramBytes) return true;
     return false;
 }
 
@@ -68,7 +73,7 @@ bool Bus::load_ipl(const std::vector<uint8_t>& image) {
 
     std::copy(image.begin(), image.end(), memory_.begin() + kIplAddress);
     ipl_loaded_ = true;
-    boot_overlay_ = image.size() >= 0x10000u;
+    boot_overlay_ = image.size() >= 0x20000u;
     return true;
 }
 
