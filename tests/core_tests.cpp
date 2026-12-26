@@ -1,6 +1,9 @@
 #include "kixsharp/bus.hpp"
 #include "kixsharp/m68k.hpp"
 
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <cassert>
 #include <cstdint>
 #include <iostream>
