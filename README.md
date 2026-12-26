@@ -27,7 +27,7 @@ subtle glow and vignette. Text is drawn through the GPU text renderer.
 
 The console XEX is currently a visual/runtime milestone: the MC68000 core and
 bus are linked, but the XEX does not yet mount an IPL file or execute it.
-The CPU instruction set is incomplete. Actual X68000 CRTC/graphics, sound,
+The MC68000 core is substantially more complete, but X68000 peripheral timing and device compatibility remain incomplete. Actual X68000 CRTC/graphics, sound,
 keyboard, floppy and SCSI devices are not implemented yet. No commercial game
 boot or 60 FPS emulation result is claimed at this stage.
 

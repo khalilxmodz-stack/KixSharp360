@@ -7,6 +7,11 @@
 
 namespace kixsharp {
 
+/*
+ * Thin X68000 adapter around Musashi's mature 68000 engine.
+ * The external interface intentionally exposes snapshots, not the internal
+ * core state, so video/audio/DMA devices can be added without coupling to it.
+ */
 class M68K {
 public:
     struct Registers {
@@ -19,27 +24,15 @@ public:
     void reset(Bus& bus);
     uint32_t step(Bus& bus);
     uint64_t run_cycles(Bus& bus, uint64_t cycle_budget);
+    void set_irq_level(uint8_t level);
 
-    const Registers& registers() const noexcept { return regs_; }
-    bool halted() const noexcept { return halted_; }
-    uint16_t last_opcode() const noexcept { return last_opcode_; }
-    uint32_t fault_pc() const noexcept { return fault_pc_; }
+    Registers registers() const noexcept;
+    bool halted() const noexcept;
+    uint16_t last_opcode() const noexcept;
+    uint32_t fault_pc() const noexcept;
 
 private:
-    uint32_t read_ea(Bus& bus, uint8_t mode, uint8_t reg, uint8_t size);
-    void write_ea(Bus& bus, uint8_t mode, uint8_t reg, uint8_t size, uint32_t value);
-    uint32_t ea_address(Bus& bus, uint8_t mode, uint8_t reg);
-    void set_logic_flags(uint32_t value, uint8_t size);
-    void set_add_flags(uint32_t lhs, uint32_t rhs, uint32_t result, uint8_t size);
-    void set_sub_flags(uint32_t lhs, uint32_t rhs, uint32_t result, uint8_t size);
-    bool condition(uint8_t code) const noexcept;
-    void push32(Bus& bus, uint32_t value);
-    uint32_t pop32(Bus& bus);
-
-    Registers regs_{};
-    bool halted_ = false;
-    uint16_t last_opcode_ = 0;
-    uint32_t fault_pc_ = 0;
+    Bus* bus_ = nullptr;
 };
 
 } // namespace kixsharp
