@@ -229,6 +229,7 @@ int main()
     status = xsdk_text_open();
     if (!NT_SUCCESS(status)) {
         log_status("xsdk_text_open", status);
+        xsdk_texture_free(&screen_texture);
         xsdk_gpu_free(vertices);
         xsdk_shader_free(&pixel);
         xsdk_shader_free(&vertex);
@@ -242,6 +243,7 @@ int main()
     if (!NT_SUCCESS(status)) {
         log_status("xsdk_present_open", status);
         xsdk_text_close();
+        xsdk_texture_free(&screen_texture);
         xsdk_gpu_free(vertices);
         xsdk_shader_free(&pixel);
         xsdk_shader_free(&vertex);
