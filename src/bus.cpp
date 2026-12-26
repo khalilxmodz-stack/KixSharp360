@@ -119,7 +119,10 @@ void Bus::write8(uint32_t address, uint8_t value) {
         }
         return;
     }
-    if (is_writable(address)) memory_[address] = value;
+    if (is_writable(address)) {
+        memory_[address] = value;
+        ++page_generation_[address >> kCodePageShift];
+    }
 }
 
 void Bus::write16(uint32_t address, uint16_t value) {

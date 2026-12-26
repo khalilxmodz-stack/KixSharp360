@@ -1,6 +1,7 @@
 #include "kixsharp/m68k.hpp"
 
 #include "m68k.h"
+#include "kixsharp/ppc_jit.hpp"
 
 #include <algorithm>
 #include <climits>
@@ -66,6 +67,8 @@ void M68K::reset(Bus& bus) {
     bus_ = &bus;
     g_active_bus = &bus;
     g_cpu_stopped = false;
+    irq_level_ = 0;
+    reset_powerpc_jit();
     g_last_opcode = 0;
     g_last_pc = 0;
 
@@ -104,13 +107,18 @@ uint64_t M68K::run_cycles(Bus& bus, uint64_t cycle_budget) {
         g_active_bus = &bus;
     }
     if (g_cpu_stopped || cycle_budget == 0) return 0;
-    const int budget = static_cast<int>(std::min<uint64_t>(cycle_budget, INT_MAX));
+    const uint64_t translated = run_powerpc_jit(bus, cycle_budget, irq_level_);
+    if (translated >= cycle_budget)
+        return translated;
+    const uint64_t remaining = cycle_budget - translated;
+    const int budget = static_cast<int>(std::min<uint64_t>(remaining, INT_MAX));
     const int cycles = m68k_execute(budget);
-    return cycles > 0 ? static_cast<uint64_t>(cycles) : 0;
+    return translated + (cycles > 0 ? static_cast<uint64_t>(cycles) : 0u);
 }
 
 void M68K::set_irq_level(uint8_t level) {
     level = std::min<uint8_t>(level, 7);
+    irq_level_ = level;
     const uint16_t sr = static_cast<uint16_t>(m68k_get_reg(nullptr, M68K_REG_SR));
     if (level == 7 || level > ((sr >> 8) & 7))
         g_cpu_stopped = false;

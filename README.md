@@ -19,8 +19,11 @@ subtle glow and vignette. Text is drawn through the GPU text renderer.
 - Configurable main RAM up to 12 MiB.
 - Graphics VRAM, four text planes, sprite VRAM and SRAM regions.
 - IPL ROM loading at 0xFE0000 and reset-time vector overlay from 0xFF0000.
-- Musashi MC68000 core with the complete base 68000 instruction decoder,
-  address-error handling, interrupt entry and exception stack frames. Privileged
+- Musashi MC68000 core with the base 68000 instruction decoder, address-error
+  handling, interrupt entry and exception stack frames.
+- Experimental PowerPC dynamic-recompiler blocks for NOP, MOVEQ and BRA on the
+  Xbox 360; all unsupported instructions fall back to Musashi. RAM writes bump
+  code-page generations to invalidate stale translated blocks. Privileged
   STOP behaviour and reset vectors have dedicated regression tests.
 - Desktop SDL2 diagnostic frontend with CRT-style presentation.
 - YM2151 FM engine integrated through ymfm, MSM6258-compatible 4-bit ADPCM
@@ -111,9 +114,9 @@ reporting a console-side issue.
 
 The target is 60 Hz presentation without running guest CPU time faster than
 the configured 10 MHz clock. Native X68000 video timing is not the same as
-the console's 60 Hz output. The PowerPC JIT pool is reserved in the XEX image,
-but the dynamic recompiler is not yet executing translated guest blocks; the
-current CPU path uses Musashi's interpreter. A game-speed claim requires
+the console's 60 Hz output. The PowerPC JIT is experimental and currently translates only NOP, MOVEQ and
+BRA blocks. Musashi remains the fallback for all other operations. It is a
+foundation for extending the translator, not a complete game-speed optimizer. A game-speed claim requires
 profiling on a real RGH console with full DMA, video and audio timing.
 
 ## IPL loading on Xbox 360

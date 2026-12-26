@@ -29,7 +29,9 @@ static Bus make_boot_bus() {
 
 static void test_big_endian_bus() {
     Bus bus;
+    const uint32_t generation = bus.page_generation(0x100);
     bus.write32(0x100, 0x12345678);
+    assert(bus.page_generation(0x100) != generation);
     assert(bus.read8(0x100) == 0x12);
     assert(bus.read16(0x100) == 0x1234);
     assert(bus.read32(0x100) == 0x12345678);

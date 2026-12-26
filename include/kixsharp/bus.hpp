@@ -21,6 +21,8 @@ public:
     static constexpr uint32_t kIplAddress = 0x00FE0000;
     static constexpr uint32_t kIplMaxBytes = 0x00020000;
     static constexpr std::size_t kMaxDevices = 12;
+    static constexpr uint32_t kCodePageShift = 12;
+    static constexpr uint32_t kCodePageCount = kAddressSpace >> kCodePageShift;
 
     using DeviceRead8 = uint8_t (*)(void*, uint32_t);
     using DeviceRead16 = uint16_t (*)(void*, uint32_t);
@@ -47,6 +49,9 @@ public:
     bool ipl_loaded() const noexcept { return ipl_loaded_; }
     void disable_boot_overlay() noexcept { boot_overlay_ = false; }
     uint32_t ram_bytes() const noexcept { return ram_bytes_; }
+    uint32_t page_generation(uint32_t address) const noexcept {
+        return page_generation_[(address & kAddressMask) >> kCodePageShift];
+    }
 
 private:
     struct DeviceRegion {
@@ -69,6 +74,7 @@ private:
     bool boot_overlay_ = false;
     std::array<DeviceRegion, kMaxDevices> devices_{};
     std::size_t device_count_ = 0;
+    std::array<uint32_t, kCodePageCount> page_generation_{};
 };
 
 } // namespace kixsharp

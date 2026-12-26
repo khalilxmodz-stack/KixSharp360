@@ -71,6 +71,7 @@ target_include_directories(kixsharp_ymfm PUBLIC third_party/ymfm)
 add_library(kixsharp_core
     src/bus.cpp
     src/m68k.cpp
+    src/ppc_jit.cpp
     src/audio.cpp
     src/video.cpp
     src/disk.cpp

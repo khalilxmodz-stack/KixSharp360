@@ -34,6 +34,7 @@ public:
 
 private:
     Bus* bus_ = nullptr;
+    uint8_t irq_level_ = 0;
 };
 
 } // namespace kixsharp

@@ -57,6 +57,7 @@ add_executable(KixSharp360
     jit_pool.S
     ../src/bus.cpp
     ../src/m68k.cpp
+    ../src/ppc_jit.cpp
     ../src/audio.cpp
     ../src/video.cpp
     ../src/disk.cpp
