@@ -33,14 +33,14 @@ void log_status(const char* operation, NTSTATUS status)
 bool open_shaders(XsdkShader& vertex, XsdkShader& pixel)
 {
     NTSTATUS status = xsdk_shader_load(
-        &vertex, kixsharp360_vert.container, kixsharp360_vert.container_bytes);
+        &vertex, crt_vert.container, crt_vert.container_bytes);
     if (!NT_SUCCESS(status)) {
         log_status("load CRT vertex shader", status);
         return false;
     }
 
     status = xsdk_shader_load(
-        &pixel, kixsharp360_frag.container, kixsharp360_frag.container_bytes);
+        &pixel, crt_frag.container, crt_frag.container_bytes);
     if (!NT_SUCCESS(status)) {
         log_status("load CRT pixel shader", status);
         xsdk_shader_free(&vertex);
@@ -88,8 +88,8 @@ void draw_frame(
 {
     xsdk_gpu_set_target(width, height);
     xsdk_gpu_set_shaders(&vertex, &pixel);
-    xsdk_built_shader_set_literals(&kixsharp360_vert);
-    xsdk_built_shader_set_literals(&kixsharp360_frag);
+    xsdk_built_shader_set_literals(&crt_vert);
+    xsdk_built_shader_set_literals(&crt_frag);
     xsdk_gpu_set_vertices(0, vertex_address, kVertexBytes);
     xsdk_gpu_draw(XSDK_PRIMITIVE_TRIANGLE_LIST, kVertexCount);
 
