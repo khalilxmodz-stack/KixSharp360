@@ -9,8 +9,10 @@ add_executable(KixSharp360
     main.cpp
     ../src/bus.cpp
     ../src/m68k.cpp
+    ../src/audio.cpp
+    ../third_party/ymfm/ymfm_opm.cpp
 )
-target_include_directories(KixSharp360 PRIVATE ../include)
+target_include_directories(KixSharp360 PRIVATE ../include ../third_party/ymfm)
 target_compile_options(KixSharp360 PRIVATE -Wall -Wextra -Werror)
 
 xsdk_add_shaders(KixSharp360 crt.vert crt.frag)

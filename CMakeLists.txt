@@ -63,12 +63,18 @@ target_compile_definitions(kixsharp_musashi PRIVATE
     MUSASHI_CNF="kixsharp_musashi_conf.h"
 )
 
+add_library(kixsharp_ymfm STATIC
+    third_party/ymfm/ymfm_opm.cpp
+)
+target_include_directories(kixsharp_ymfm PUBLIC third_party/ymfm)
+
 add_library(kixsharp_core
     src/bus.cpp
     src/m68k.cpp
+    src/audio.cpp
 )
 target_include_directories(kixsharp_core PUBLIC include)
-target_link_libraries(kixsharp_core PUBLIC kixsharp_musashi)
+target_link_libraries(kixsharp_core PUBLIC kixsharp_musashi kixsharp_ymfm)
 if(MSVC)
     target_compile_options(kixsharp_core PRIVATE /W4)
 else()
@@ -88,4 +94,8 @@ if(KIXSHARP_BUILD_TESTS)
     add_executable(kixsharp_tests tests/core_tests.cpp)
     target_link_libraries(kixsharp_tests PRIVATE kixsharp_core)
     add_test(NAME kixsharp_core_tests COMMAND kixsharp_tests)
+
+    add_executable(kixsharp_audio_tests tests/audio_tests.cpp)
+    target_link_libraries(kixsharp_audio_tests PRIVATE kixsharp_core)
+    add_test(NAME kixsharp_audio_tests COMMAND kixsharp_audio_tests)
 endif()

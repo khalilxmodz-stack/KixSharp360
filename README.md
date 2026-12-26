@@ -22,6 +22,7 @@ subtle glow and vignette. Text is drawn through the GPU text renderer.
 - Partial MC68000 interpreter: reset, MOVE/MOVEQ, branches, quick arithmetic,
   CMP, CLR/TST, LEA, JMP/JSR, NOP, STOP, RTS and RTE.
 - Desktop SDL2 diagnostic frontend with CRT-style presentation.
+- YM2151 FM engine integrated through ymfm, plus an MSM6258-compatible 4-bit ADPCM decoder and stereo mixer.
 - Native Xbox 360 XEX shell with Xenos CRT shader, GPU text overlay and Back exit.
 - CI builds/tests the desktop core and builds the Xbox 360 XEX.
 
@@ -101,3 +102,12 @@ folder (`game:/iplrom.dat`), then on the first USB drive
 (`usb0:/iplrom.dat` or `usb:/iplrom.dat`). When found, the image is mapped and
 the MC68000 reset PC and initial stack pointer are shown in the UI and log.
 The current XEX captures the reset state only; it does not yet execute the BIOS.
+
+## Audio milestone
+
+The audio module exposes the YM2151 address/data ports, OPM synthesis and IRQ
+line, YM2151 CT output wiring for ADPCM clock/FDC ready, and a bounded MSM6258
+ADPCM byte FIFO/decoder with the X68000 sample-rate and pan controls. Host
+audio is rendered as signed 16-bit stereo samples. The FDC/DMA path is not yet
+connected to the ADPCM FIFO, and timing still needs differential validation
+against MAME and on the Xbox 360.
