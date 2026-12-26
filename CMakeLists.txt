@@ -76,6 +76,7 @@ add_library(kixsharp_core
 )
 target_include_directories(kixsharp_core PUBLIC include)
 target_link_libraries(kixsharp_core PUBLIC kixsharp_musashi kixsharp_ymfm)
+target_compile_definitions(kixsharp_core PRIVATE MUSASHI_CNF="kixsharp_musashi_conf.h")
 if(MSVC)
     target_compile_options(kixsharp_core PRIVATE /W4)
 else()

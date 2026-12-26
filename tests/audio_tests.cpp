@@ -34,6 +34,8 @@ int main() {
     assert(audio.adpcm_fifo_size() == 1u);
     audio.write_adpcm(0, 0x01u);
     assert(audio.read_adpcm(0) == 0x80u);
+    audio.set_adpcm_reset(true);
+    audio.set_adpcm_reset(false);
 
     audio.write_ym2151(0, 0x20);
     audio.write_ym2151(1, 0xC7);
