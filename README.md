@@ -1,34 +1,53 @@
 # KixSharp360
 
-**Sharp X68000 emulator foundation for Xbox 360 (RGH).**
+**Sharp X68000 emulator for Xbox 360 (RGH).**
 
-KixSharp360 is a C++17 emulator project targeting the original Sharp X68000
-family. The long-term goal is a fast native Xbox 360 build with a modern
-interface wrapped around an authentic CRT presentation.
+KixSharp360 is a C++ project with two targets: a desktop SDL2 development
+harness and a native Xbox 360 XEX. The console target uses the open-source
+XSDK toolchain and Xenos GPU APIs.
 
 ## Visual direction
 
-The frontend uses a contemporary dark control-room layout: graphite panels,
-restrained cyan accents, compact system telemetry and a CRT display frame.
-The CRT preview includes scanlines and a subtle edge falloff. The real X68000
-video signal will replace the diagnostic screen as the video hardware is added.
+The console UI uses a modern dark graphite layout with restrained cyan/teal
+accents, compact telemetry panels and a CRT display frame. The CRT treatment
+is rendered in one Xenos fragment-shader pass: scanlines, phosphor tint,
+subtle glow and vignette. Text is drawn through the GPU text renderer.
 
 ## Current implementation
 
-- 24-bit big-endian bus and initial X68000 address map.
-- Configurable main RAM, graphics/text VRAM storage and SRAM storage.
-- IPL ROM loading at 0xFE0000 with the reset-time vector overlay.
+- 24-bit, big-endian MC68000 memory bus.
+- Configurable main RAM up to 12 MiB.
+- Graphics VRAM, four text planes, sprite VRAM and SRAM regions.
+- IPL ROM loading at 0xFE0000 and reset-time vector overlay from 0xFF0000.
 - Partial MC68000 interpreter: reset, MOVE/MOVEQ, branches, quick arithmetic,
   CMP, CLR/TST, LEA, JMP/JSR, NOP, STOP, RTS and RTE.
-- SDL2 diagnostic frontend with CRT-styled presentation.
-- Automated core tests and Linux CI build.
+- Desktop SDL2 diagnostic frontend with CRT-style presentation.
+- Native Xbox 360 XEX shell with Xenos CRT shader, GPU text overlay and Back exit.
+- CI builds/tests the desktop core and builds the Xbox 360 XEX.
 
-This is an early development milestone, not yet a game-compatible emulator.
-The MC68000 instruction set is incomplete and the video, sound, keyboard,
-floppy and SCSI devices are still pending. A BIOS file can be mapped for
-development, but successful Human68k or game boot is not claimed.
+The console XEX is currently a visual/runtime milestone: the MC68000 core and
+bus are linked, but the XEX does not yet mount an IPL file or execute it.
+The CPU instruction set is incomplete. Actual X68000 CRTC/graphics, sound,
+keyboard, floppy and SCSI devices are not implemented yet. No commercial game
+boot or 60 FPS emulation result is claimed at this stage.
 
-## Build on Linux
+## X68000 memory map baseline
+
+| Address range | Purpose | Current status |
+|---|---|---|
+| 0x000000-0xBFFFFF | Main RAM (up to 12 MiB) | Implemented |
+| 0xC00000-0xDFFFFF | Graphics VRAM | Backing memory |
+| 0xE00000-0xE7FFFF | Text VRAM planes 1-4 | Backing memory |
+| 0xE80000-0xE9FFFF | Main I/O registers | Open-bus placeholder |
+| 0xEB0000-0xEB7FFF | Sprite registers | Open-bus placeholder |
+| 0xEB8000-0xEBFFFF | Sprite VRAM | Backing memory |
+| 0xED0000-0xED3FFF | SRAM | Implemented |
+| 0xF00000-0xFBFFFF | CGROM | Not loaded yet |
+| 0xFE0000-0xFFFFFF | IPL ROM | IPL loader |
+
+The map follows the preliminary X68000 hardware map documented by MAME.
+
+## Build the desktop harness
 
 Install CMake, a C++17 compiler, pkg-config and SDL2 development files.
 
@@ -44,33 +63,33 @@ Run the diagnostic frontend:
 ./build/kixsharp360
 ~~~
 
-Supply a legally obtained IPL image to exercise the ROM mapping and CPU reset:
+Supply a legally obtained IPL image:
 
 ~~~sh
 ./build/kixsharp360 --ipl /path/to/iplrom.dat
 ~~~
 
-Press Escape to quit and F5 to reset the CPU when an IPL image was loaded.
+Press Escape to quit and F5 to reset the CPU after an IPL image is loaded.
 
-## Xbox 360
+## Build the Xbox 360 XEX
 
-The desktop build is a development harness and does not create an XEX.
-Xbox 360 build notes and the experimental SDL2 backend are documented in
-[xbox360/PORTING.md](xbox360/PORTING.md). NXDK is not an Xbox 360 SDK; it targets
-the original Xbox.
+Follow xbox360/PORTING.md and the upstream XSDK getting-started guide:
+https://github.com/xenosworks/xsdk/blob/main/docs/GETTING_STARTED.md
 
-## Planned milestones
+The CI workflow builds KixSharp360.xex and uploads it as the
+KixSharp360-XEX artifact.
 
-1. Complete 68000 addressing modes, exceptions and instruction coverage.
-2. Implement the CRTC, graphics planes, sprite engine and palette/priority rules.
-3. Add YM2151 FM and MSM6258 ADPCM audio.
-4. Implement keyboard, floppy disk and SCSI media.
-5. Add a hardware-accelerated Xenos renderer and CRT post-process.
-6. Add timing, compatibility tests and per-game performance profiling.
+## Run on RGH
+
+Copy KixSharp360.xex to the console over FTP and launch it from Aurora.
+The expected first milestone is the modern CRT dashboard. Press Back to exit.
+The XEX writes KixSharp360.log beside itself; the log is required when
+reporting a console-side issue.
 
 ## Performance target
 
-The target is 60 FPS presentation on selected games, with headroom where the
-hardware and game permit it. The SDL2 preview's refresh rate is not an
-emulation-performance result. A 60 FPS claim will only be made after real
-X68000 software runs on Xbox 360 and is profiled on the console.
+The target is 60 Hz presentation on selected games, with headroom where the
+hardware and software permit it. The CRT post-process is designed as one GPU
+pass, and frame presentation is vblank-paced. A 60 FPS game-emulation claim
+will only be made after the complete CPU and device model is validated on the
+actual Xbox 360 with real X68000 software.
