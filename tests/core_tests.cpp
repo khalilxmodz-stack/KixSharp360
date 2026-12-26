@@ -77,6 +77,25 @@ static void test_address_error_exception() {
     assert(cpu.registers().d[1] == 0x2A);
 }
 
+static void test_user_mode_stop_takes_privilege_exception() {
+    Bus bus = make_boot_bus();
+    // Vector 8 is the privilege-violation exception on an MC68000.
+    bus.write32(0x000020, 0x00000240);
+    bus.write16(0x100, 0x4E72); // STOP #$2000 is privileged.
+    bus.write16(0x102, 0x2000);
+    bus.write16(0x240, 0x7433); // MOVEQ #$33,D2
+
+    M68K cpu;
+    cpu.reset(bus);
+    cpu.set_status_register(0x0000); // User mode.
+    (void)cpu.step(bus);
+    assert(!cpu.halted());
+    assert(cpu.registers().pc == 0x00000240);
+    assert((cpu.registers().sr & 0x2000u) != 0);
+    (void)cpu.step(bus);
+    assert(cpu.registers().d[2] == 0x33);
+}
+
 static void test_ipl_overlay_and_sram_regions() {
     Bus bus = make_boot_bus();
     const uint8_t first = bus.read8(Bus::kIplAddress);
@@ -96,6 +115,7 @@ int main() {
     test_big_endian_bus();
     test_musashi_core_and_cycles();
     test_address_error_exception();
+    test_user_mode_stop_takes_privilege_exception();
     test_ipl_overlay_and_sram_regions();
     std::cout << "KixSharp360 core tests passed\n";
     return 0;

@@ -25,6 +25,16 @@ int main() {
     bus.write16(Audio::kYm2151Base + 2, 0x0078u);
 
     // YM2151 address/data ports accept register writes and expose the status port.
+    // ADPCM status is stopped before PLAY, and the two low-byte ports follow
+    // the X68000 map: control at E92001, data at E92003.
+    assert(audio.read_adpcm(0) == 0x80u);
+    audio.write_adpcm(0, 0x02u);
+    assert(audio.read_adpcm(0) == 0x00u);
+    audio.write_adpcm(1, 0x17u);
+    assert(audio.adpcm_fifo_size() == 1u);
+    audio.write_adpcm(0, 0x01u);
+    assert(audio.read_adpcm(0) == 0x80u);
+
     audio.write_ym2151(0, 0x20);
     audio.write_ym2151(1, 0xC7);
     audio.write_ym2151(0, 0x08);

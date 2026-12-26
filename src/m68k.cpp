@@ -24,8 +24,11 @@ uint32_t read_bus32(uint32_t address) {
 void instruction_hook(unsigned int pc) {
     g_last_pc = pc & kixsharp::Bus::kAddressMask;
     g_last_opcode = read_bus16(pc);
-    if (g_last_opcode == 0x4E72) // STOP #<status-register>
-        g_cpu_stopped = true;
+    if (g_last_opcode == 0x4E72) { // STOP is privileged on an MC68000.
+        const uint16_t sr = static_cast<uint16_t>(m68k_get_reg(nullptr, M68K_REG_SR));
+        if (sr & 0x2000u)
+            g_cpu_stopped = true;
+    }
 }
 }
 
@@ -112,6 +115,12 @@ void M68K::set_irq_level(uint8_t level) {
     if (level == 7 || level > ((sr >> 8) & 7))
         g_cpu_stopped = false;
     m68k_set_irq(level);
+}
+
+void M68K::set_status_register(uint16_t value) {
+    m68k_set_reg(M68K_REG_SR, value);
+    if ((value & 0x2000u) == 0)
+        g_cpu_stopped = false;
 }
 
 M68K::Registers M68K::registers() const noexcept {

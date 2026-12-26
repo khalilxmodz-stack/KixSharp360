@@ -27,8 +27,10 @@ Audio::Audio()
 bool Audio::attach(Bus& bus) {
     return bus.map_device(kYm2151Base, 0x00E91FFF, this,
                           ym_bus_read8, ym_bus_read16, ym_bus_write8, ym_bus_write16) &&
-           bus.map_device(kAdpcmBase, 0x00E93FFF, this,
-                          adpcm_bus_read8, adpcm_bus_read16, adpcm_bus_write8, adpcm_bus_write16);
+           bus.map_device(kAdpcmBase, 0x00E92003, this,
+                          adpcm_bus_read8, adpcm_bus_read16, adpcm_bus_write8, adpcm_bus_write16) &&
+           bus.map_device(0x00E9A000, 0x00E9BFFF, this,
+                          ppi_bus_read8, ppi_bus_read16, ppi_bus_write8, ppi_bus_write16);
 }
 
 uint8_t Audio::ym_bus_read8(void* context, uint32_t offset) {
@@ -47,12 +49,12 @@ void Audio::ym_bus_write16(void* context, uint32_t offset, uint16_t value) {
     static_cast<Audio*>(context)->write_ym2151((offset >> 1) & 1u, static_cast<uint8_t>(value));
 }
 uint8_t Audio::adpcm_bus_read8(void* context, uint32_t offset) {
-    auto& self = *static_cast<Audio*>(context);
-    return (offset & 1u) ? self.read_adpcm((offset >> 1) & 1u) : 0xFFu;
+    if ((offset & 1u) == 0u) return 0xFFu;
+    return static_cast<Audio*>(context)->read_adpcm((offset >> 1) & 1u);
 }
 uint16_t Audio::adpcm_bus_read16(void* context, uint32_t offset) {
-    auto& self = *static_cast<Audio*>(context);
-    return static_cast<uint16_t>(0xFF00u | self.read_adpcm((offset >> 1) & 1u));
+    return static_cast<uint16_t>(0xFF00u |
+        static_cast<Audio*>(context)->read_adpcm((offset >> 1) & 1u));
 }
 void Audio::adpcm_bus_write8(void* context, uint32_t offset, uint8_t value) {
     if (offset & 1u)
@@ -60,6 +62,32 @@ void Audio::adpcm_bus_write8(void* context, uint32_t offset, uint8_t value) {
 }
 void Audio::adpcm_bus_write16(void* context, uint32_t offset, uint16_t value) {
     static_cast<Audio*>(context)->write_adpcm((offset >> 1) & 1u, static_cast<uint8_t>(value));
+}
+uint8_t Audio::ppi_bus_read8(void* context, uint32_t offset) {
+    if ((offset & 1u) == 0u) return 0xFFu;
+    return static_cast<Audio*>(context)->read_ppi((offset >> 1) & 3u);
+}
+uint16_t Audio::ppi_bus_read16(void* context, uint32_t offset) {
+    return static_cast<uint16_t>(0xFF00u |
+        static_cast<Audio*>(context)->read_ppi((offset >> 1) & 3u));
+}
+void Audio::ppi_bus_write8(void* context, uint32_t offset, uint8_t value) {
+    if (offset & 1u)
+        static_cast<Audio*>(context)->write_ppi((offset >> 1) & 3u, value);
+}
+void Audio::ppi_bus_write16(void* context, uint32_t offset, uint16_t value) {
+    static_cast<Audio*>(context)->write_ppi((offset >> 1) & 3u, static_cast<uint8_t>(value));
+}
+uint8_t Audio::read_ppi(uint32_t port) const {
+    return ppi_registers_[port & 3u];
+}
+void Audio::write_ppi(uint32_t port, uint8_t value) {
+    port &= 3u;
+    ppi_registers_[port] = value;
+    if (port == 2u) {
+        set_adpcm_pan(value & 0x03u);
+        set_adpcm_rate(static_cast<uint8_t>((value >> 2) & 0x03u));
+    }
 }
 
 uint8_t Audio::read_ym2151(uint32_t offset) {
@@ -72,16 +100,32 @@ void Audio::write_ym2151(uint32_t offset, uint8_t value) {
 
 uint8_t Audio::read_adpcm(uint32_t offset) const {
     (void)offset;
-    // The external ADPCM data pin is write-only on the standard X68000 board.
-    // Bit 7 reports the software reset state; lower bits are kept high on open reads.
-    return static_cast<uint8_t>(0x7Fu | (adpcm_reset_ ? 0x80u : 0u));
+    // The MSM6258 status port returns bit 7 clear while playing and set while stopped.
+    return adpcm_playing_ ? 0x00u : 0x80u;
 }
 
 void Audio::write_adpcm(uint32_t offset, uint8_t value) {
     if ((offset & 1u) == 0u) {
-        push_adpcm_bytes(&value, 1);
+        // Control port: STOP has priority over PLAY. RECORD is not connected on the
+        // standard X68000 board, so it is intentionally ignored.
+        if (value & 0x01u) {
+            adpcm_playing_ = false;
+        } else if (value & 0x02u) {
+            if (!adpcm_playing_) {
+                adpcm_signal_ = -2;
+                adpcm_step_index_ = 0;
+                low_nibble_pending_ = false;
+                adpcm_rate_accumulator_ = 0;
+            }
+            adpcm_playing_ = true;
+            adpcm_reset_ = false;
+        } else {
+            adpcm_playing_ = false;
+        }
     } else {
-        set_adpcm_reset((value & 1u) != 0);
+        // Data port: latch a new byte for the high-nibble-first ADPCM decoder.
+        if (!adpcm_reset_)
+            push_adpcm_bytes(&value, 1);
     }
 }
 
@@ -101,9 +145,10 @@ void Audio::set_adpcm_clock_4mhz(bool enabled) {
 void Audio::set_adpcm_reset(bool reset) {
     adpcm_reset_ = reset;
     if (reset) {
+        adpcm_playing_ = false;
         adpcm_fifo_.clear();
         low_nibble_pending_ = false;
-        adpcm_signal_ = 0;
+        adpcm_signal_ = -2;
         adpcm_step_index_ = 0;
         adpcm_rate_accumulator_ = 0;
     }
@@ -141,7 +186,8 @@ void Audio::ymfm_external_write(ymfm::access_class type, uint32_t address, uint8
 
     // YM2151 CT1/CT2 outputs are connected to ADPCM clock select and FDC ready.
     set_adpcm_clock_4mhz((data & 0x02u) != 0);
-    floppy_ready_ = (data & 0x01u) != 0;
+    // CT1 high disconnects the FDC ready input; low reconnects the ready signal.
+    floppy_ready_ = (data & 0x01u) == 0;
 }
 
 void Audio::advance_fm_clocks(uint32_t clocks) {
@@ -188,7 +234,7 @@ int16_t Audio::decode_adpcm_nibble(uint8_t nibble) {
 }
 
 int16_t Audio::next_adpcm_sample() {
-    if (adpcm_reset_ || adpcm_fifo_.empty()) return 0;
+    if (adpcm_reset_ || !adpcm_playing_ || adpcm_fifo_.empty()) return 0;
     uint8_t nibble = 0;
     if (!low_nibble_pending_) {
         current_adpcm_byte_ = adpcm_fifo_.front();
@@ -223,7 +269,7 @@ void Audio::render_stereo(int16_t* output, std::size_t frames) {
         if (adpcm_rate_accumulator_ >= safe_rate) {
             adpcm_rate_accumulator_ -= safe_rate;
             adpcm = next_adpcm_sample();
-        } else if (!adpcm_reset_ && (!adpcm_fifo_.empty() || low_nibble_pending_)) {
+        } else if (!adpcm_reset_ && adpcm_playing_ && (!adpcm_fifo_.empty() || low_nibble_pending_)) {
             adpcm = static_cast<int16_t>(adpcm_signal_ << 4);
         }
 

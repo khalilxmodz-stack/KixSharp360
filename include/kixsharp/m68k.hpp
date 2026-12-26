@@ -25,6 +25,7 @@ public:
     uint32_t step(Bus& bus);
     uint64_t run_cycles(Bus& bus, uint64_t cycle_budget);
     void set_irq_level(uint8_t level);
+    void set_status_register(uint16_t value);
 
     Registers registers() const noexcept;
     bool halted() const noexcept;

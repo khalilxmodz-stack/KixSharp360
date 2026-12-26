@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <deque>
 
+#include "kixsharp/bus.hpp"
 #include "ymfm_opm.h"
 
 namespace kixsharp {
@@ -41,6 +42,7 @@ public:
     uint32_t sample_rate() const noexcept { return sample_rate_; }
     bool fm_irq() const noexcept { return fm_irq_; }
     bool floppy_ready_line() const noexcept { return floppy_ready_; }
+    bool adpcm_playing() const noexcept { return adpcm_playing_; }
     std::size_t adpcm_fifo_size() const noexcept { return adpcm_fifo_.size(); }
 
 protected:
@@ -58,6 +60,12 @@ protected:
     static uint16_t adpcm_bus_read16(void*, uint32_t);
     static void adpcm_bus_write8(void*, uint32_t, uint8_t);
     static void adpcm_bus_write16(void*, uint32_t, uint16_t);
+    static uint8_t ppi_bus_read8(void*, uint32_t);
+    static uint16_t ppi_bus_read16(void*, uint32_t);
+    static void ppi_bus_write8(void*, uint32_t, uint8_t);
+    static void ppi_bus_write16(void*, uint32_t, uint16_t);
+    uint8_t read_ppi(uint32_t port) const;
+    void write_ppi(uint32_t port, uint8_t value);
 
 private:
     void advance_fm_clocks(uint32_t clocks);
@@ -72,6 +80,8 @@ private:
     uint8_t adpcm_rate_code_ = 2;
     uint8_t adpcm_pan_ = 0;
     bool adpcm_reset_ = false;
+    bool adpcm_playing_ = false;
+    std::array<uint8_t, 4> ppi_registers_{{0xFF, 0xFF, 0xFF, 0x9B}};
     bool fm_irq_ = false;
     bool floppy_ready_ = false;
 
