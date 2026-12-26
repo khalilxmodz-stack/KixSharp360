@@ -12,6 +12,11 @@ public:
     static constexpr uint32_t kAddressMask = 0x00FFFFFF;
     static constexpr uint32_t kAddressSpace = 0x01000000;
     static constexpr uint32_t kDefaultRamBytes = 0x00100000;
+    static constexpr uint32_t kGraphicsVramStart = 0x00C00000;
+    static constexpr uint32_t kTextVramStart = 0x00E00000;
+    static constexpr uint32_t kSpriteVramStart = 0x00EB8000;
+    static constexpr uint32_t kSramStart = 0x00ED0000;
+    static constexpr uint32_t kSramBytes = 0x00004000;
     static constexpr uint32_t kIplAddress = 0x00FE0000;
     static constexpr uint32_t kIplMaxBytes = 0x00020000;
 
