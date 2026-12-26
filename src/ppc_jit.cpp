@@ -48,10 +48,6 @@ uint32_t dform(uint32_t opcode, uint32_t rt, uint32_t ra, int32_t immediate) {
            static_cast<uint16_t>(immediate);
 }
 
-uint32_t xform_or(uint32_t rs, uint32_t ra, uint32_t rb) {
-    return (31u << 26) | (rs << 21) | (ra << 16) | (rb << 11) | (444u << 1);
-}
-
 uint32_t ppc_ori(uint32_t rs, uint32_t ra, uint16_t immediate) {
     return (24u << 26) | (rs << 21) | (ra << 16) | immediate;
 }
