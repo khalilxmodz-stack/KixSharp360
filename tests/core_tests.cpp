@@ -54,15 +54,27 @@ static void test_rom_is_not_writable() {
     Bus bus;
     std::vector<uint8_t> ipl(0x20000, 0x12);
     assert(bus.load_ipl(ipl));
-    const uint8_t before = bus.read8(Bus::kIplAddress);
+    const uint8_t first = bus.read8(Bus::kIplAddress);
+    const uint8_t vectors = bus.read8(0x00FF0000);
     bus.write8(Bus::kIplAddress, 0x99);
-    assert(bus.read8(Bus::kIplAddress) == before);
+    bus.write8(0x00FF0000, 0x99);
+    assert(bus.read8(Bus::kIplAddress) == first);
+    assert(bus.read8(0x00FF0000) == vectors);
+}
+
+static void test_sram_and_sprite_vram() {
+    Bus bus;
+    bus.write8(Bus::kSramStart, 0x5A);
+    bus.write8(Bus::kSpriteVramStart, 0xA5);
+    assert(bus.read8(Bus::kSramStart) == 0x5A);
+    assert(bus.read8(Bus::kSpriteVramStart) == 0xA5);
 }
 
 int main() {
     test_big_endian_bus();
     test_ipl_reset_overlay_and_moveq();
     test_rom_is_not_writable();
+    test_sram_and_sprite_vram();
     std::cout << "KixSharp360 core tests passed\n";
     return 0;
 }
