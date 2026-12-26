@@ -59,6 +59,8 @@ add_executable(KixSharp360
     ../src/m68k.cpp
     ../src/audio.cpp
     ../src/video.cpp
+    ../src/disk.cpp
+    ../src/fdc.cpp
     ../third_party/ymfm/ymfm_opm.cpp
 )
 target_include_directories(KixSharp360 PRIVATE

@@ -19,10 +19,16 @@ subtle glow and vignette. Text is drawn through the GPU text renderer.
 - Configurable main RAM up to 12 MiB.
 - Graphics VRAM, four text planes, sprite VRAM and SRAM regions.
 - IPL ROM loading at 0xFE0000 and reset-time vector overlay from 0xFF0000.
-- Partial MC68000 interpreter: reset, MOVE/MOVEQ, branches, quick arithmetic,
-  CMP, CLR/TST, LEA, JMP/JSR, NOP, STOP, RTS and RTE.
+- Musashi MC68000 core with the complete base 68000 instruction decoder,
+  address-error handling, interrupt entry and exception stack frames. Privileged
+  STOP behaviour and reset vectors have dedicated regression tests.
 - Desktop SDL2 diagnostic frontend with CRT-style presentation.
-- YM2151 FM engine integrated through ymfm, plus an MSM6258-compatible 4-bit ADPCM decoder and stereo mixer.
+- YM2151 FM engine integrated through ymfm, MSM6258-compatible 4-bit ADPCM
+  playback, PPI rate/pan control and a stereo mixer.
+- Mapped CRTC, GVRAM/PCG palette windows, text planes, two PCG tilemap layers
+  and 16x16 sprites.
+- Raw floppy-sector images with auto-detected common geometries and a uPD765-
+  compatible programmed-I/O controller.
 - Native Xbox 360 XEX shell with Xenos CRT shader, GPU text overlay and Back exit.
 - CI builds/tests the desktop core and builds the Xbox 360 XEX.
 
@@ -47,6 +53,20 @@ boot or 60 FPS emulation result is claimed at this stage.
 | 0xFE0000-0xFFFFFF | IPL ROM | IPL loader |
 
 The map follows the preliminary X68000 hardware map documented by MAME.
+
+## Floppy image support
+
+The desktop harness accepts raw floppy images in common sector geometries:
+360K, 720K, 1.2MB, 1.23MB (77-track, 1024-byte sectors), 1.44MB, 1.6MB and
+2.88MB. The current controller supports uPD765-style programmed-I/O commands;
+the HD63450 DMA engine and D88 containers are not implemented yet.
+
+~~~sh
+./build/kixsharp360 --ipl /path/to/iplrom.dat --floppy0 /path/to/fd0.img --floppy1 /path/to/fd1.img
+~~~
+
+The Xbox 360 target checks for `fd0.img` and `fd1.img` beside the XEX, then
+on `usb0:` or `usb:`.
 
 ## Build the desktop harness
 
@@ -87,13 +107,14 @@ The expected first milestone is the modern CRT dashboard. Press Back to exit.
 The XEX writes KixSharp360.log beside itself; the log is required when
 reporting a console-side issue.
 
-## Performance target
+## Performance target and next CPU step
 
-The target is 60 Hz presentation on selected games, with headroom where the
-hardware and software permit it. The CRT post-process is designed as one GPU
-pass, and frame presentation is vblank-paced. A 60 FPS game-emulation claim
-will only be made after the complete CPU and device model is validated on the
-actual Xbox 360 with real X68000 software.
+The target is 60 Hz presentation without running guest CPU time faster than
+the configured 10 MHz clock. Native X68000 video timing is not the same as
+the console's 60 Hz output. The PowerPC JIT pool is reserved in the XEX image,
+but the dynamic recompiler is not yet executing translated guest blocks; the
+current CPU path uses Musashi's interpreter. A game-speed claim requires
+profiling on a real RGH console with full DMA, video and audio timing.
 
 ## IPL loading on Xbox 360
 

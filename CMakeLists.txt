@@ -73,6 +73,8 @@ add_library(kixsharp_core
     src/m68k.cpp
     src/audio.cpp
     src/video.cpp
+    src/disk.cpp
+    src/fdc.cpp
 )
 target_include_directories(kixsharp_core PUBLIC include)
 target_link_libraries(kixsharp_core PUBLIC kixsharp_musashi kixsharp_ymfm)
@@ -104,4 +106,8 @@ if(KIXSHARP_BUILD_TESTS)
     add_executable(kixsharp_video_tests tests/video_tests.cpp)
     target_link_libraries(kixsharp_video_tests PRIVATE kixsharp_core)
     add_test(NAME kixsharp_video_tests COMMAND kixsharp_video_tests)
+
+    add_executable(kixsharp_fdc_tests tests/fdc_tests.cpp)
+    target_link_libraries(kixsharp_fdc_tests PRIVATE kixsharp_core)
+    add_test(NAME kixsharp_fdc_tests COMMAND kixsharp_fdc_tests)
 endif()

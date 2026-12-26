@@ -11,6 +11,7 @@
 #include <iostream>
 
 using kixsharp::Audio;
+using kixsharp::Bus;
 
 int main() {
     Audio audio;

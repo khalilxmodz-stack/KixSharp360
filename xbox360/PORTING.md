@@ -41,13 +41,24 @@ KixSharp360-XEX artifact.
 - Native XEX startup and shutdown.
 - Xenos GPU fullscreen CRT shader: scanlines, phosphor tint, glow and vignette.
 - GPU-rendered text overlay and Back-button exit.
-- The MC68000 core and memory bus are linked into the XEX.
+- The Musashi MC68000 core, address bus, YM2151/MSM6258 mixer and uPD765 PIO
+  floppy path are linked into the XEX.
+- A 64 KiB executable JIT pool is reserved for the future PowerPC recompiler;
+  translated blocks are not active yet.
 - Presentation is synchronized through XSDK's vblank-aware present API.
 
 This is a visual/runtime shell, not yet a bootable X68000 emulator. It currently
 does not mount IPL media, execute the MC68000, render actual X68000 video, or
 emulate audio, keyboard, floppy or SCSI hardware. The desktop SDL2 frontend is
 a separate diagnostic harness.
+
+## Floppy images and audio
+
+Place raw images named `fd0.img` and `fd1.img` beside the XEX, or at the
+root of `usb0:` / `usb:`. Geometry is selected from the supported image
+sizes. The FDC currently implements programmed-I/O sector reads and writes;
+HD63450 DMA is still pending. YM2151 and MSM6258 output is mixed into the XSDK
+48 kHz audio queue.
 
 ## RGH run check
 

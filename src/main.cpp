@@ -2,6 +2,7 @@
 #include "kixsharp/bus.hpp"
 #include "kixsharp/m68k.hpp"
 #include "kixsharp/video.hpp"
+#include "kixsharp/fdc.hpp"
 
 #include <SDL.h>
 
@@ -219,11 +220,15 @@ void sdl_audio_callback(void* userdata, Uint8* stream, int length) {
 
 int main(int argc, char** argv) {
     std::string ipl_path;
+    std::string floppy0_path;
+    std::string floppy1_path;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--ipl" && i + 1 < argc) ipl_path = argv[++i];
+        else if (arg == "--floppy0" && i + 1 < argc) floppy0_path = argv[++i];
+        else if (arg == "--floppy1" && i + 1 < argc) floppy1_path = argv[++i];
         else if (arg == "--help") {
-            std::cout << "KixSharp360 --ipl path/to/iplrom.dat\n";
+            std::cout << "KixSharp360 --ipl path/to/iplrom.dat --floppy0 disk.img --floppy1 disk2.img\n";
             return 0;
         }
     }
@@ -261,10 +266,16 @@ int main(int argc, char** argv) {
     kixsharp::M68K cpu;
     kixsharp::X68000Video video;
     kixsharp::Audio audio;
+    kixsharp::FloppyController floppy;
     const bool video_mapped = video.attach(bus);
     const bool audio_mapped = audio.attach(bus);
-    if (!video_mapped || !audio_mapped)
+    const bool floppy_mapped = floppy.attach(bus);
+    if (!video_mapped || !audio_mapped || !floppy_mapped)
         std::cerr << "Warning: one or more X68000 devices could not map into the bus\\n";
+    if (!floppy0_path.empty() && !floppy.mount_floppy(0, floppy0_path))
+        std::cerr << "Could not mount floppy 0 image: " << floppy0_path << "\\n";
+    if (!floppy1_path.empty() && !floppy.mount_floppy(1, floppy1_path))
+        std::cerr << "Could not mount floppy 1 image: " << floppy1_path << "\\n";
 
     SDL_AudioSpec wanted{};
     wanted.freq = static_cast<int>(audio.sample_rate());
@@ -292,6 +303,7 @@ int main(int argc, char** argv) {
     unsigned frames = 0;
     uint32_t fps_epoch = SDL_GetTicks();
     uint32_t last_tick = fps_epoch;
+    uint64_t cycle_accumulator = 0;
 
     while (running) {
         SDL_Event event;
@@ -309,9 +321,15 @@ int main(int argc, char** argv) {
         (void)elapsed;
 
         if (ipl_loaded && !cpu.halted()) {
-            // X68000 base video refresh is close to 55.86 Hz; use native-rate
-            // CPU budgeting rather than forcing machine time to the UI's 60 Hz.
-            cpu.run_cycles(bus, 179000u);
+            // Guest CPU time follows elapsed host time, not the UI frame counter.
+            cycle_accumulator += static_cast<uint64_t>(elapsed) * 10000u;
+            const uint64_t budget = std::min<uint64_t>(cycle_accumulator, 500000u);
+            const uint64_t executed = cpu.run_cycles(bus, budget);
+            cycle_accumulator -= std::min(cycle_accumulator, executed);
+            const uint8_t irq = floppy.interrupt_pending() ? 1u : (audio.fm_irq() ? 2u : 0u);
+            cpu.set_irq_level(irq);
+        } else {
+            cycle_accumulator = 0;
         }
 
         video.render(bus, video_pixels.data(), 768, 512);
